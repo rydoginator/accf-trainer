@@ -1,0 +1,170 @@
+[
+  {
+    "group": "Startup and controls",
+    "id": "boot",
+    "title": "Fresh boot and title screen",
+    "steps": "Boot with only the regional trainer patch. Check title screen, save loading and resident selection."
+  },
+  {
+    "group": "Startup and controls",
+    "id": "rover",
+    "title": "Rover / new and existing residents",
+    "steps": "Test one resident, multiple residents and an empty slot. Verify arrival at the selected home."
+  },
+  {
+    "group": "Startup and controls",
+    "id": "home",
+    "title": "HOME pause, close and native HOME",
+    "steps": "Open the trainer, navigate, close it, and launch Nintendo's HOME menu. Confirm ordinary gameplay resumes."
+  },
+  {
+    "group": "Startup and controls",
+    "id": "keyboard",
+    "title": "On-screen and USB keyboards",
+    "steps": "Enter text, signed decimals, hex and item search terms. Test all buttons, pointer and D-pad."
+  },
+  {
+    "group": "Startup and controls",
+    "id": "dialogue",
+    "title": "Native dialogue and HUD locks",
+    "steps": "Open dialogue and native menus. Player cannot move or open other menus; clock and HUD hide and restore correctly."
+  },
+  {
+    "group": "Player and movement",
+    "id": "storage",
+    "title": "Bells, inventory and closet",
+    "steps": "Edit wallet, replace and clear pocket and closet slots. Save, reload, and inspect the same resident."
+  },
+  {
+    "group": "Player and movement",
+    "id": "appearance",
+    "title": "Appearance, name, emoticons and flags",
+    "steps": "Change an appearance value and a known flag, edit four emoticons, and reload the character."
+  },
+  {
+    "group": "Player and movement",
+    "id": "movement",
+    "title": "Position, speed and noclip",
+    "steps": "Edit XYZ, change multiplier, toggle noclip ON and OFF. Check ground height and ordinary collision after OFF."
+  },
+  {
+    "group": "Player and movement",
+    "id": "teleport",
+    "title": "Room warps and teleport bookmarks",
+    "steps": "Save a bookmark, change rooms, return to saved XYZ. Check room entry and exit."
+  },
+  {
+    "group": "Player and movement",
+    "id": "animation",
+    "title": "Player action / animation browser",
+    "steps": "Preview idle, walking and a documented animation. Stop preview and confirm normal movement."
+  },
+  {
+    "group": "Town and shops",
+    "id": "terrain",
+    "title": "Town grid and acres",
+    "steps": "Load current position, choose a grid manually, edit a tile, reload world and confirm persistent state."
+  },
+  {
+    "group": "Town and shops",
+    "id": "town",
+    "title": "Town data and residents",
+    "steps": "Edit town name and a known town flag; check villager records and native save behavior."
+  },
+  {
+    "group": "Town and shops",
+    "id": "nook",
+    "title": "Retail stock and store stage",
+    "steps": "Change one stock item and store stage; reload the scene and check normal Nook behavior."
+  },
+  {
+    "group": "Town and shops",
+    "id": "catalog",
+    "title": "Catalog sections and native purchases",
+    "steps": "Fill a section, open native catalog, buy an order with wallet or money bags, confirm payment, delivery, and insufficient funds handling."
+  },
+  {
+    "group": "Town and shops",
+    "id": "services",
+    "title": "Shampoodle, Kicks and fortune edits",
+    "steps": "Test hairstyle, active shoe service and fortune editors with original scene context."
+  },
+  {
+    "group": "Town and shops",
+    "id": "museum",
+    "title": "Museum donation sections",
+    "steps": "Fill and clear one section; inspect museum and native donation records."
+  },
+  {
+    "group": "Actors and creatures",
+    "id": "actors",
+    "title": "Actor inspector and NPC animations",
+    "steps": "Check actor profile labels, move a supported NPC and request a documented native animation."
+  },
+  {
+    "group": "Actors and creatures",
+    "id": "fish",
+    "title": "Fish position, species and teleport",
+    "steps": "Select a live fish, teleport to its coordinates, edit position and replace it with a valid water-type species."
+  },
+  {
+    "group": "Actors and creatures",
+    "id": "insects",
+    "title": "Insect position, species and teleport",
+    "steps": "Select a live insect and test native removal, respawn and teleport. Check scene transitions afterwards."
+  },
+  {
+    "group": "World and audio",
+    "id": "clock",
+    "title": "Time offset and world reload",
+    "steps": "Apply a clock change without reloading; reset offset; use Reload World separately."
+  },
+  {
+    "group": "World and audio",
+    "id": "weather",
+    "title": "Weather, thunder and sky effects",
+    "steps": "Test clear, rain and snow variants, stars, rainbow and aurora in supported scenes."
+  },
+  {
+    "group": "World and audio",
+    "id": "music",
+    "title": "Music browser and cross-scene playback",
+    "steps": "Search hourly, shop and city music, play across scenes, page continuously and restore normal music."
+  },
+  {
+    "group": "World and audio",
+    "id": "sfx",
+    "title": "Sound effects and automatic heap cleanup",
+    "steps": "Audition consecutive effects, load another bank, stop playback and check free heap. Return to normal audio."
+  },
+  {
+    "group": "Tools and persistence",
+    "id": "native_menus",
+    "title": "Native menu browser",
+    "steps": "Open each enabled menu and return. Confirm unsupported contexts are refused."
+  },
+  {
+    "group": "Tools and persistence",
+    "id": "memory",
+    "title": "Console and memory editor",
+    "steps": "Read known actor fields, use safe temporary motion edits, and verify protected areas cannot be edited."
+  },
+  {
+    "group": "Tools and persistence",
+    "id": "save",
+    "title": "Saving and game reset",
+    "steps": "Save edited data, reboot, verify retained changes and normal native save/reset flow."
+  },
+  {
+    "group": "Tools and persistence",
+    "id": "stability",
+    "title": "Repeated transitions and memory usage",
+    "steps": "Repeat outdoor/indoor/city transitions, menu open/close, and audio previews. Watch for hangs and allocation failures."
+  },
+  {
+    "group": "Player and movement",
+    "id": "regional_text",
+    "title": "Regional names and text boundaries",
+    "steps": "Inspect an existing regional name, cancel editing, then enter an eight-character name. Save, reload and check adjacent identity fields and another resident."
+  }
+]
