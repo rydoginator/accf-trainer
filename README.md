@@ -124,40 +124,78 @@ The game remains paused while the trainer owns the HOME pause. Native menus and 
 
 ## Build from Source
 
-Install Python 3.10+ and LLVM tools (`clang`, `ld.lld`, `llvm-objcopy`, `llvm-objdump`) with PowerPC support. Game files are not included. Supply your own original `main.dol` and extracted `rels/` directory or `rels.zip` for each target.
+### Requirements
 
-```text
-game/
-  RUUE01/main.dol
-  RUUE01/rels.zip
-  RUUP01/main.dol
-  RUUP01/rels.zip
-```
+- Python 3.10+
+- LLVM with PowerPC support
+  - clang
+  - ld.lld
+  - llvm-objcopy
+  - llvm-readelf
 
-`game/` is ignored by Git. Use the corresponding directory name for other revisions: `RUUE01_01`, `RUUP01_01`, `RUUJ01_01`, `RUUJ01_02`, `RUUK01_01`.
+Original game files are not required to build the trainer.
+Regional profiles are included in `src/regions/`.
 
-```sh
-python build.py --region RUUE01 --public
-python build.py --region RUUP01 --public
-python build.py --all-regions --available-only --public
-```
+### Local builds
 
-For a custom input location:
+Build the default NTSC-U revision:
 
 ```sh
-python build.py --region RUUP01 --dol /path/to/main.dol --rels /path/to/rels.zip --public
+python build.py
 ```
 
-`--all-regions` expects every target input to exist. It returns an error if any are missing; `--available-only` explicitly limits the build to supplied targets. Add `--experimental` to attempt a revision whose native layouts have not been audited. The builder will still refuse missing or ambiguous signatures and incompatible hooks. No missing revision is filled in with another region's offsets.
-
-Packages go to `dist/`. The `VERSION` file defines the public version. Local builds have a unique eight-character build ID; `--public` uses a stable release name. Neither command publishes to GitHub.
-
-For decompilation work, add the cf-decomp submodule (the ZIP contains `.gitmodules`, not a Git index entry):
+Build a specific region:
 
 ```sh
-git submodule add https://github.com/ACreTeam/cf-decomp.git cf-decomp
-git submodule update --init --recursive
+python build.py --region RUUP01
 ```
+
+Build all seven supported disc revisions:
+
+```sh
+python build.py --all-regions
+```
+
+### Public builds
+
+```sh
+python build.py --all-regions --public
+```
+
+Build packages are placed in `dist/`.
+
+Local builds include a unique eight-character build ID.
+Public builds use the version specified in `VERSION`.
+
+### Installing a local build
+
+```sh
+python install.py
+```
+
+The installer automatically selects the most recently
+modified build package.
+
+### Optional developer verification
+
+Original game binaries can optionally be supplied to verify
+the shipped regional profiles:
+
+```sh
+python build.py --region RUUE01 --dol /path/to/main.dol --rels /path/to/rels.zip
+```
+
+These files are not required for normal compilation and
+can be located anywhere.
+
+### Regional address resolution
+
+Regional profiles are stored in `src/regions/`.
+The builder generates the native address header for the
+selected disc revision during compilation.
+
+Native hook signatures are checked during game startup
+for builds using the guarded bootstrap.
 
 ### Regional address resolution
 
