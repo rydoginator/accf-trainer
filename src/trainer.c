@@ -1353,7 +1353,7 @@ void trainer_player_bg(void *c, float radius, Vec *pos, const Vec *prev, const v
         native_player_bg(c, radius, pos, prev, angle, kind, flags, mode);
         return;
     }
-    if (c == a + 0x754 && pos == (Vec *)(a + 0x64) && prev == (Vec *)(a + 0x70) && flags == 0x97 &&
+    if (c == a + 0x754 && pos == (Vec *)(a + 0x64) && prev == (Vec *)(a + 0x70) && flags == 0x17 &&
         movement_scale != 1.f) {
         float x = prev->x + (pos->x - prev->x) * movement_scale,
               z = prev->z + (pos->z - prev->z) * movement_scale;
