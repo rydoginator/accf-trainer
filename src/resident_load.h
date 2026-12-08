@@ -82,8 +82,6 @@ static int resolve_resident_load(ResidentLoad *load) {
     load->process = FN(process, int (*)(void *, int));
     return 1;
 }
-<<<<<<< Updated upstream
-=======
 
 /* Hold only this Rover instance in the native no-op mode. The mode table
  * supplies the relocated method addresses, including on other revisions.
@@ -134,4 +132,3 @@ static void release_rover(u8 *actor) {
     }
     rover_hold.old_method = 0;
 }
->>>>>>> Stashed changes
