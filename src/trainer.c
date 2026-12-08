@@ -1568,7 +1568,7 @@ void trainer_draw(void) {
         }
         quad(-1000, 228, 2000, 56, 0x000000ef);
         quad(-1000, 172, 2000, 1, 0xa0a0a0ff);
-        text_scaled("ACCF Trainer 1.0.1", -278, 210, 0xffffffff, 2.2f);
+        text_scaled("ACCF Trainer " TRAINER_VERSION TRAINER_BUILD_SUFFIX, -278, 210, 0xffffffff, 2.2f);
         button(164, 212, 120, 34, hit_row() == -2);
         center("CLOSE", 164, 201, 120, 1.75f, 0x20334fff);
         if (screen == MAIN) {

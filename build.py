@@ -18,7 +18,7 @@ from region import REGIONS, ROOT, header, branch, require, rel_bytes, REL_ENTRIE
 from signatures import Rel
 from native_seeds import HOOKS
 from trainer_version import project_version
-VERSION = project_version(ROOT)
+VERSION = os.environ.get("VERSION", "").strip() or project_version(ROOT)
 
 
 def U(b,o):
@@ -83,7 +83,12 @@ def build(region, profile, args, dol=None):
         raw = t / 'trainer.bin'
         if guarded:
             (t / "bootstrap_data.h").write_text(bootstrap_header(profile))
-        (t / 'native_addresses.h').write_text(header(addresses | profile['layout'], region, VERSION))
+        build_suffix = '' if args.public else ' local-' + args.build_id
+        # Write the build and version header for the trainer build.
+        (t / 'native_addresses.h').write_text(
+            header(addresses | profile['layout'], region, VERSION)
+            + f'#define TRAINER_BUILD_SUFFIX "{build_suffix}"\n'
+        )
         subprocess.run([args.clang, '--target=powerpc-unknown-none-eabi', '-mcpu=750', '-Os', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing', '-fno-pic', '-fno-pie', '-fno-stack-protector', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', *(['-DTRAINER_GUARDED_BOOT'] if guarded else []), '-Wall', '-Wextra', '-Werror', '-I', str(t), '-c', str(ROOT / 'src/trainer.c'), '-o', str(obj)], check=True)
         subprocess.run([args.ld, '-m', 'elf32ppc', f'--defsym=__trainer_base={payload_base}', '-T', str(ROOT / 'src/link.ld'), '-o', str(elf), str(obj)], check=True)
         subprocess.run([args.objcopy, '-O', 'binary', '--only-section=.payload', str(elf), str(raw)], check=True)
