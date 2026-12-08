@@ -1932,6 +1932,7 @@ void trainer_pad(void) {
         clock_resume_tick();
         thunder_tick();
     }
+    settings_tick();
     day_transition_tick();
     int was_loading_resident = resident_load.process != 0 || resident_handoff;
     if (resident_load.process) {
@@ -2062,7 +2063,7 @@ int trainer_home(u8 *hm) {
     if (!hit) {
         return 0;
     }
-    if (native_menu_active || trainer_dialogue_visible()) {
+    if ( native_menu_active) {
         return 0;
     }
     if (gui_open) {

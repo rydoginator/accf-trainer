@@ -371,7 +371,9 @@ static void extended_render(void) {
         line(2, "SKIP 6 AM SEQUENCE: ");
         add(2, skip_6am_sequence ? "ON" : "OFF");
         line(3, "ABOUT / CONTROLS");
-        line(7, "Daily town updates still run normally.");
+        line(6, settings_dirty ? "SETTINGS: SAVING..." : settings_destination < 0 ? "SETTINGS: SAVE FAILED" :
+                settings_destination == 1 ? "SETTINGS: SD CARD" : settings_destination == 2 ? "SETTINGS: SAVE DIRECTORY" : "SETTINGS: NOT LOADED");
+        line(7, skip_6am_sequence && !day_patch_active ? "6 AM PATCH NOT ACTIVE" : "Daily town updates still run normally.");
         line(8, "A TOGGLE / SELECT   B BACK");
         break;
     case ABOUT:
@@ -876,8 +878,10 @@ static void extended_activate(u8 *a) {
     case SETTINGS:
         if (cursor == 0) {
             bypass_rover = !bypass_rover;
+            settings_dirty = 1;
         } else if (cursor == 1) {
             skip_6am_sequence = !skip_6am_sequence;
+            settings_dirty = 1;
         } else if (cursor == 2) {
             set_screen(ABOUT);
         }

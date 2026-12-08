@@ -152,9 +152,9 @@ static int resident_home(void *c, u8 *b, u8 *p) {
 }
 
 #include "resident_load.h"
+#include "startup_settings.h"
 #include "day_transition.h"
 
-static int bypass_rover = 1;
 static int resident_handoff;
 
 static ResidentLoad resident_load;
@@ -1529,6 +1529,8 @@ static void draw_pointer(void) {
     }
     quad(x + 6, y - 15, 6, 8, 0xffffffff);
 }
+#include "native_loading.h"
+
 void trainer_draw(void) {
     int load_cover = resident_load.process || resident_handoff;
     if (!visible && !load_cover) {
@@ -1553,7 +1555,8 @@ void trainer_draw(void) {
     FN(TR_GXSetAlphaUpdate, void (*)(int))(0);
     if (load_cover && !gui_open) {
         quad(-1000, 300, 2000, 600, 0x000000ff);
-        center("Loading...", -304, -155, 608, 2.0f, 0xffffffff);
+        FN(TR_defaultSet__3m2dFv, void (*)(void))();
+        native_loading_draw();
         FN(TR_defaultSet__3m2dFv, void (*)(void))();
         return;
     }
@@ -1565,7 +1568,7 @@ void trainer_draw(void) {
         }
         quad(-1000, 228, 2000, 56, 0x000000ef);
         quad(-1000, 172, 2000, 1, 0xa0a0a0ff);
-        text_scaled("ACCF Trainer 1.0.0", -278, 210, 0xffffffff, 2.2f);
+        text_scaled("ACCF Trainer 1.0.1", -278, 210, 0xffffffff, 2.2f);
         button(164, 212, 120, 34, hit_row() == -2);
         center("CLOSE", 164, 201, 120, 1.75f, 0x20334fff);
         if (screen == MAIN) {
@@ -1645,6 +1648,7 @@ void trainer_draw(void) {
 }
 /* Replaces the native HBM draw call itself, after the game's normal draws. */
 void trainer_hbm_draw(void *hm) {
+    if (!resident_load.process && !resident_handoff) native_loading_reset();
     if (gui_open || visible || resident_load.process || resident_handoff) {
         trainer_draw();
     } else {
