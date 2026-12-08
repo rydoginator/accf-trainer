@@ -110,9 +110,7 @@ static int slot_available(int i) {
 static int ready(u8 *a) {
     return ptr(a, 0xa0) && B(a, 0xa) == 1 && !B(a, 0xb) && B(a, 0xe) == 2;
 }
-/* Existing-resident boot: reproduce Rover's slot assignment at REL .text+0x3a4c,
- * saved option application at +0x3a50 and house exit at +0x422c..0x4250.
- * Never run on the title screen, on new towns or over a live player actor. */
+/* Start the bypass only in the loaded Rover scene for an existing town. */
 static int rover_gate(void) {
     if (scene() != 0x3b || !local_session() || loading() || saving()) {
         return 0;
@@ -130,19 +128,11 @@ static int rover_gate(void) {
     }
     return FN(TR_isGood__11dSaveData_cFv, int (*)(void *))(b) != 0;
 }
-static int start_resident(int slot) {
-    if (!rover_gate()) {
-        return 0;
-    }
-    u8 *p = saved_slot(slot), *b = FN(TR_getRaw__11dSaveData_cFv, u8 * (*)(void))();
-    if (!p || !ptr(b, 0x72cc0) || FN(TR_getPlayer__12dPlayerMgr_cFi, u8 * (*)(int))(slot) != p) {
-        return 0;
-    }
+static int resident_home(void *c, u8 *b, u8 *p) {
     int home = FN(TR_findOwner__11dHomeList_cFP14dPrivateData_c, int (*)(void *, void *))(b + 0x6d5c0, p);
     if (home < 0 || home >= 4) {
-        return 0;
+        return -1;
     }
-    void *c = FN(TR_getSceneChange__Fv, void *(*)(void))();
     u8 dest = 0xff;
     Vec pos = {0, 0, 0};
     u32 type = 0;
@@ -152,7 +142,25 @@ static int start_resident(int slot) {
                   int (*)(void *, u32, u8 *, Vec *, u32 *, s16 *, int *, int *))(c, home, &dest, &pos,
                                                                                  &type, &angle, &bx, &bz);
     /* Reject missing or destroyed houses instead of spawning at fallback coords. */
-    if (kind != 2 || dest != 0 || type != 0xb) {
+    return kind == 2 && dest == 0 && type == 0xb ? home : -1;
+}
+
+#include "resident_load.h"
+
+static ResidentLoad resident_load;
+static int resident_load_slot, resident_previous_slot;
+
+static int start_resident(int slot) {
+    if (resident_load.process || !rover_gate()) {
+        return 0;
+    }
+    u8 *p = saved_slot(slot), *b = FN(TR_getRaw__11dSaveData_cFv, u8 * (*)(void))();
+    if (!p || !ptr(b, 0x72cc0) || FN(TR_getPlayer__12dPlayerMgr_cFi, u8 * (*)(int))(slot) != p ||
+        resident_home(FN(TR_getSceneChange__Fv, void *(*)(void))(), b, p) < 0) {
+        return 0;
+    }
+    ResidentLoad load;
+    if (!resolve_resident_load(&load)) {
         return 0;
     }
     int previous = FN(TR_fn_80100330, int (*)(int))(0);
@@ -161,15 +169,35 @@ static int start_resident(int slot) {
         FN(TR_fn_80100238, void (*)(int, int))(0, previous);
         return 0;
     }
-    /* Same native exit used when Rover finishes an existing resident's dialogue. */
-    if (!FN(TR_requestExit__14dSceneChange_cFUlii, int (*)(void *, u32, int, int))(c, home, 0, 2)) {
-        FN(TR_fn_80100238, void (*)(int, int))(0, previous);
-        return 0;
-    }
     FN(TR_fn_8010DAC8, void (*)(void))();
+    load.reset(load.context);
+    resident_previous_slot = previous;
+    resident_load_slot = slot;
+    resident_load = load;
+    return 1;
+}
+
+static void resident_load_tick(void) {
+    if (scene() != 0x3b) {
+        resident_load.process = 0;
+        return;
+    }
+    /* The load worker applies elapsed days while Rover's scene keeps the
+     * live day-change demo ineligible. Poll through finishLoad before leaving. */
+    if (!resident_load.process(resident_load.context, RESIDENT_LOAD_MODE)) {
+        return;
+    }
+    resident_load.process = 0;
+    int slot = resident_load_slot;
+    u8 *p = saved_slot(slot), *b = FN(TR_getRaw__11dSaveData_cFv, u8 * (*)(void))();
+    void *c = FN(TR_getSceneChange__Fv, void *(*)(void))();
+    int home = p && ptr(b, 0x72cc0) ? resident_home(c, b, p) : -1;
+    if (home < 0 || !FN(TR_requestExit__14dSceneChange_cFUlii, int (*)(void *, u32, int, int))(c, home, 0, 2)) {
+        FN(TR_fn_80100238, void (*)(int, int))(0, resident_previous_slot);
+        return;
+    }
     target_slot = slot;
     memcpy(target_pid, p + TR_PLAYER_ID, sizeof(target_pid));
-    return 1;
 }
 
 /* The native Rover new-resident branch creates a temporary resident record

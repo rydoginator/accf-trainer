@@ -1926,7 +1926,10 @@ void trainer_pad(void) {
         clock_resume_tick();
         thunder_tick();
     }
-    if (!native_home_pending) {
+    int was_loading_resident = resident_load.process != 0;
+    if (was_loading_resident) {
+        resident_load_tick();
+    } else if (!native_home_pending) {
         rover_tick();
     }
     if (!gui_open && (sky_shower || sky_meteor || sky_aurora || sky_rainbow)) {
@@ -2012,8 +2015,9 @@ void trainer_pad(void) {
             }
         }
     }
-    if (gui_open || release_block) {
-        u32 mask = gui_open ? (0xffffu & ~HOME) : NAVMASK;
+    int block_resident_input = was_loading_resident || resident_load.process;
+    if (gui_open || block_resident_input || release_block) {
+        u32 mask = gui_open || block_resident_input ? (0xffffu & ~HOME) : NAVMASK;
         W(pad, 0x14) &= ~mask;
         W(pad, 0x18) &= ~mask;
         W(pad, 0x1c) &= ~mask;
@@ -2029,6 +2033,9 @@ void trainer_pad(void) {
 }
 int trainer_home(u8 *hm) {
     int hit = FN(TR_fn_8017E250, int (*)(void))();
+    if (resident_load.process) {
+        return 0;
+    }
     /* Rejoin the native predicate/activation path after the selecting A (or HOME)
      * has been released. The caller only reaches this predicate in HBM state 1. */
     if (native_home_pending) {

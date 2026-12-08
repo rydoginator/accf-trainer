@@ -18,7 +18,7 @@ static int movement_back = PLAYER;
 static int bookmark_back = MOVEMENT;
 /* OSLink updates the module queue and section table on scene changes. Resolve
  * the loaded section for each operation before following native callbacks. */
-static u32 trainer_rel_section(u32 id, u32 section, u32 minimum_size, int executable) {
+static u32 trainer_rel_section_info(u32 id, u32 section, u32 minimum_size, int executable, u32 *size_out) {
     u8 *module = *(u8 **)0x800030c8;
     for (int count = 0; count < 128 && ptr(module, 0x18); ++count, module = (u8 *)W(module, 4)) {
         if (W(module, 0) != id) {
@@ -29,13 +29,22 @@ static u32 trainer_rel_section(u32 id, u32 section, u32 minimum_size, int execut
             return 0;
         }
         u32 address = table[section * 2], size = table[section * 2 + 1];
-        if ((executable && (!(address & 1) || size != minimum_size)) || size < minimum_size) {
+        if ((executable && !(address & 1)) || size < minimum_size) {
             return 0;
         }
         address &= ~3u;
-        return ptr((void *)address, size) ? address : 0;
+        if (!ptr((void *)address, size)) {
+            return 0;
+        }
+        *size_out = size;
+        return address;
     }
     return 0;
+}
+static u32 trainer_rel_section(u32 id, u32 section, u32 minimum_size, int executable) {
+    u32 size;
+    u32 address = trainer_rel_section_info(id, section, minimum_size, executable, &size);
+    return address && (!executable || size == minimum_size) ? address : 0;
 }
 #include "insects.h"
 static const char *cat_labels[] = {
