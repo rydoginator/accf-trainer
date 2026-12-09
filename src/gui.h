@@ -76,7 +76,10 @@ enum {
     SHOP_AUCTION,
     GROUND_SEARCH,
     GROUND_ITEM,
-    NOOK_MENU
+    NOOK_MENU,
+    TOWN_RESIDENT_ACTIONS,
+    TOWN_REPLACE_LIST,
+    TOWN_REPLACE_CONFIRM
 };
 static int gui_open, screen, cursor, notice_back, keyboard_mode, keyboard_back, keyboard_row,
     warp_confirm = -1;
@@ -590,11 +593,16 @@ static const char *coordinate_label(void) {
     return k == 0 ? "X POSITION (FLOAT)" : k == 1 ? "Y POSITION (FLOAT)" : "Z POSITION (FLOAT)";
 }
 static void key_submit(u8 *a) {
-    if (!session->entry[0] && keyboard_mode != 11) {
+    if (!session->entry[0] && keyboard_mode != 11 && keyboard_mode != 14) {
         return;
     }
     int mode = keyboard_mode, back = keyboard_back;
     keyboard_mode = 0;
+    if (mode == 14) {
+        set_screen(back);
+        vr_search(session->entry);
+        return;
+    }
     if (mode >= 9) {
         int row = keyboard_row;
         set_screen(back);

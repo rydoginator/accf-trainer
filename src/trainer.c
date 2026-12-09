@@ -1589,6 +1589,7 @@ void trainer_draw(void) {
                  : keyboard_mode == 11 ? "AUDIO LABEL SEARCH"
                  : keyboard_mode == 12 ? "SOUND ID (HEX)"
                  : keyboard_mode == 13 ? "EDIT FLOAT"
+                 : keyboard_mode == 14 ? "VILLAGER NAME OR HEX NPC ID"
                                        : "TRAINER COMMAND",
                  -260, 160, 0xffffffff);
             quad(-263, 143, 526, 36, 0xd3e7f8ff);

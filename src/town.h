@@ -76,6 +76,7 @@ static void animal_name(int r, u8 *v) {
         add(r, "RESIDENT");
     }
 }
+#include "villager_replace.h"
 static u8 *friend_record(u8 *v) {
     u8 *p = priv();
     if (!p || !v) {
@@ -340,6 +341,11 @@ static int extra_count(void) {
         return min(7, 10 - villager_page * 7);
     case TOWN_RESIDENT:
         return 7;
+    case TOWN_RESIDENT_ACTIONS:
+    case TOWN_REPLACE_CONFIRM:
+        return 2;
+    case TOWN_REPLACE_LIST:
+        return 1 + max(0, min(6, replace_count - replace_page * 6));
     case TOWN_INFO:
         return 7;
     case SHOPS:
@@ -502,8 +508,40 @@ static void extra_render(void) {
         item_label(5, H(p, 0x3006));
         line(6, "HELD ITEM 0x");
         item_label(6, H(p, 0x3008));
-        line(7, "VILLAGER RAW MEMORY");
+        line(7, "REPLACE VILLAGER / RAW MEMORY");
         line(8, "A EDIT   FRIENDSHIP LEFT/RIGHT   B BACK");
+        break;
+    case TOWN_RESIDENT_ACTIONS:
+        line(0, "VILLAGER ACTIONS");
+        line(1, "REPLACE VILLAGER");
+        line(2, "VILLAGER RAW MEMORY");
+        line(8, "A SELECT   B BACK");
+        break;
+    case TOWN_REPLACE_LIST:
+        line(0, "REPLACE / PAGE ");
+        dec(0, replace_page + 1);
+        add(0, " OF ");
+        dec(0, max(1, (replace_count + 5) / 6));
+        line(1, "SEARCH: ");
+        add(1, replace_query[0] ? replace_query : "ALL VILLAGERS");
+        for (i = 1; i < extra_count(); i++) {
+            j = replace_ids[replace_page * 6 + i - 1];
+            line(i + 1, "0x");
+            hex(i + 1, j, 2);
+            add(i + 1, " ");
+            add(i + 1, replace_names[j]);
+            if (vr_resident_present(t, j)) add(i + 1, " [IN TOWN]");
+        }
+        line(8, replace_count ? "A SELECT   LEFT/RIGHT PAGE   B BACK" : "NO MATCHES - SEARCH AGAIN");
+        break;
+    case TOWN_REPLACE_CONFIRM:
+        line(0, "REPLACE ");
+        animal_name(0, town_animal(t));
+        add(0, " WITH ");
+        if (replace_id >= 0 && replace_id < VR_NPC_COUNT) add(0, replace_names[replace_id]);
+        line(1, "CONFIRM - RESET VILLAGER DATA");
+        line(2, "CANCEL");
+        line(8, "HOUSE LOCATION KEPT / SAVE AND RELOAD");
         break;
     case TOWN_INFO:
         line(0, "TOWN FUND AND SETTINGS");
@@ -720,6 +758,16 @@ static int extra_back(void) {
         set_screen(edit_page);
         cursor = edit_row;
         return 1;
+    case TOWN_REPLACE_CONFIRM:
+        set_screen(TOWN_REPLACE_LIST);
+        return 1;
+    case TOWN_REPLACE_LIST:
+        set_screen(TOWN_RESIDENT_ACTIONS);
+        return 1;
+    case TOWN_RESIDENT_ACTIONS:
+        set_screen(TOWN_RESIDENT);
+        cursor = 6;
+        return 1;
     case TOWN_RESIDENT:
         set_screen(TOWN_VILLAGERS);
         return 1;
@@ -792,6 +840,10 @@ static int extra_adjust(int d, int big) {
         return 1;
     case TOWN_VILLAGERS:
         villager_page = max(0, min(1, villager_page + d));
+        cursor = 0;
+        return 1;
+    case TOWN_REPLACE_LIST:
+        replace_page = max(0, min(max(0, (replace_count - 1) / 6), replace_page + d));
         cursor = 0;
         return 1;
     case GROUND_SEARCH:
@@ -966,13 +1018,40 @@ static void extra_activate(void) {
                void (*)(void *))(p);
             FN(TR_updateChecksum__13dAnimalSave_cFv, void (*)(void *))(t + 0x21b20);
         } else if (i == 6) {
-            raw_addr = (u32)p;
-            raw_type = 2;
-            set_screen(RAW_MEMORY);
+            set_screen(TOWN_RESIDENT_ACTIONS);
         } else if (i >= 2 && i <= 5) {
             edit_item_keyboard(TOWN_RESIDENT, i);
         } else {
             extra_edit();
+        }
+        break;
+    case TOWN_RESIDENT_ACTIONS:
+        p = town_animal(t);
+        if (!p) break;
+        if (i == 0) vr_open();
+        else {
+            raw_addr = (u32)p;
+            raw_type = 2;
+            set_screen(RAW_MEMORY);
+        }
+        break;
+    case TOWN_REPLACE_LIST:
+        if (i == 0) keyboard(14);
+        else if (replace_page * 6 + i - 1 < replace_count) {
+            replace_id = replace_ids[replace_page * 6 + i - 1];
+            if (vr_resident_present(t, replace_id)) extra_error("VILLAGER ALREADY LIVES HERE");
+            else { set_screen(TOWN_REPLACE_CONFIRM); cursor = 1; }
+        }
+        break;
+    case TOWN_REPLACE_CONFIRM:
+        if (i == 1) set_screen(TOWN_REPLACE_LIST);
+        else {
+            const char *error = vr_replace(t, replace_id);
+            if (error) extra_error(error);
+            else {
+                set_screen(TOWN_RESIDENT);
+                extra_error("VILLAGER REPLACED - SAVE AND RELOAD GAME");
+            }
         }
         break;
     case TOWN_INFO:

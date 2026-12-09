@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -63,6 +64,24 @@ def bootstrap_header(profile):
     return "\n".join(lines + ["};", ""])
 
 
+def villager_bindings(region, profile):
+    # Optional native service: resolve its region-specific symbols from the
+    # generated map and verify the full routine at use time, never at boot.
+    config = json.loads((ROOT / "src/villager_native.json").read_text())[region]
+    data = config["functions"]
+    lines = [f"#define VR_NATIVE_PACK 0x{config['pack']:08x}u"]
+    for name, row in sorted(data.items()):
+        start, count, _, _ = row
+        require(count > 0, f"{name}: invalid function size")
+        offset(profile, start)
+        offset(profile, start + 4 * (count - 1))
+        lines.append(f"#define VR_NATIVE_{name} 0x{start:08x}u")
+    lines.append("static const u32 vr_native_checks[][4] = {")
+    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for row in data.values())
+    lines.append("};")
+    return "\n".join(lines) + "\n"
+
+
 def build(region, profile, args, dol=None):
     addresses = profile['addresses']
     sections = profile['sections']
@@ -81,6 +100,7 @@ def build(region, profile, args, dol=None):
         obj = t / 'trainer.o'
         elf = t / 'trainer.elf'
         raw = t / 'trainer.bin'
+        (t / "villager_bindings.h").write_text(villager_bindings(region, profile))
         if guarded:
             (t / "bootstrap_data.h").write_text(bootstrap_header(profile))
         build_suffix = '' if args.public else ' local-' + args.build_id
