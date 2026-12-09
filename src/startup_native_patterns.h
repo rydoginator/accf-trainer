@@ -235,15 +235,52 @@ static const RFInstructionPattern sn_canStartDemo__10dPlayerMgrFv_0[] = {
     {0x880394a9u, 0xffffffffu},
     {0x2c000000u, 0xffffffffu}
 };
+/* Korean SDK wrappers have alignment padding between functions; match the
+ * complete revision-specific wrappers including relative call displacement. */
+static const RFInstructionPattern sn_pf2_fread_1[] = {
+    {0x9421fff0u, 0xffffffffu},
+    {0x7c0802a6u, 0xffffffffu},
+    {0x90010014u, 0xffffffffu},
+    {0x38e10008u, 0xffffffffu},
+    {0x4bff60c1u, 0xffffffffu},
+    {0x80010014u, 0xffffffffu},
+    {0x80610008u, 0xffffffffu},
+    {0x7c0803a6u, 0xffffffffu},
+    {0x38210010u, 0xffffffffu},
+    {0x4e800020u, 0xffffffffu},
+};
+static const RFInstructionPattern sn_pf2_fwrite_1[] = {
+    {0x9421fff0u, 0xffffffffu},
+    {0x7c0802a6u, 0xffffffffu},
+    {0x90010014u, 0xffffffffu},
+    {0x38e10008u, 0xffffffffu},
+    {0x4bff5fd1u, 0xffffffffu},
+    {0x80010014u, 0xffffffffu},
+    {0x80610008u, 0xffffffffu},
+    {0x7c0803a6u, 0xffffffffu},
+    {0x38210010u, 0xffffffffu},
+    {0x4e800020u, 0xffffffffu},
+};
+static const RFInstructionPattern sn_pf2_fclose_1[] = {
+    {0x9421fff0u, 0xffffffffu},
+    {0x7c0802a6u, 0xffffffffu},
+    {0x90010014u, 0xffffffffu},
+    {0x4bff6055u, 0xffffffffu},
+    {0x4bfff8b1u, 0xffffffffu},
+    {0x80010014u, 0xffffffffu},
+    {0x7c0803a6u, 0xffffffffu},
+    {0x38210010u, 0xffffffffu},
+    {0x4e800020u, 0xffffffffu},
+};
 static const StartupPattern startup_patterns[SN_COUNT][2] = {
     {{0, sizeof(sn_FAAttach_0)/sizeof(*sn_FAAttach_0), sn_FAAttach_0}, {0,0,0}},
     {{0, sizeof(sn_FADetach_0)/sizeof(*sn_FADetach_0), sn_FADetach_0}, {0,0,0}},
     {{0, sizeof(sn_FAMount_0)/sizeof(*sn_FAMount_0), sn_FAMount_0}, {0,0,0}},
     {{0, sizeof(sn_FAUnmount_0)/sizeof(*sn_FAUnmount_0), sn_FAUnmount_0}, {0,0,0}},
     {{-32, sizeof(sn_pf2_fopen_0)/sizeof(*sn_pf2_fopen_0), sn_pf2_fopen_0}, {0,0,0}},
-    {{0, sizeof(sn_pf2_fread_0)/sizeof(*sn_pf2_fread_0), sn_pf2_fread_0}, {0,0,0}},
-    {{48, sizeof(sn_pf2_fwrite_0)/sizeof(*sn_pf2_fwrite_0), sn_pf2_fwrite_0}, {0,0,0}},
-    {{16, sizeof(sn_pf2_fclose_0)/sizeof(*sn_pf2_fclose_0), sn_pf2_fclose_0}, {0,0,0}},
+    {{0, sizeof(sn_pf2_fread_0)/sizeof(*sn_pf2_fread_0), sn_pf2_fread_0}, {0, sizeof(sn_pf2_fread_1)/sizeof(*sn_pf2_fread_1), sn_pf2_fread_1}},
+    {{48, sizeof(sn_pf2_fwrite_0)/sizeof(*sn_pf2_fwrite_0), sn_pf2_fwrite_0}, {0, sizeof(sn_pf2_fwrite_1)/sizeof(*sn_pf2_fwrite_1), sn_pf2_fwrite_1}},
+    {{16, sizeof(sn_pf2_fclose_0)/sizeof(*sn_pf2_fclose_0), sn_pf2_fclose_0}, {0, sizeof(sn_pf2_fclose_1)/sizeof(*sn_pf2_fclose_1), sn_pf2_fclose_1}},
     {{0, sizeof(sn_NANDGetHomeDir_0)/sizeof(*sn_NANDGetHomeDir_0), sn_NANDGetHomeDir_0}, {0,0,0}},
     {{-16, sizeof(sn_NANDCreate_0)/sizeof(*sn_NANDCreate_0), sn_NANDCreate_0}, {0,0,0}},
     {{-16, sizeof(sn_NANDOpen_0)/sizeof(*sn_NANDOpen_0), sn_NANDOpen_0}, {0,0,0}},

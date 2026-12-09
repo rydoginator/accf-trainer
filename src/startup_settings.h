@@ -62,11 +62,10 @@ static u8 settings_sd_pages[0x140] __attribute__((aligned(32)));
 static u8 settings_sd_buffers[0x1000] __attribute__((aligned(32)));
 static struct { void *pages, *buffers; u16 fat_pages, data_pages; u32 fat_size, data_size; } settings_sd_cache;
 static struct { void *partition, *cache; char drive; u8 stat; } settings_sd_drive;
-/* -1: unavailable, 0: present but missing/failed, 1: completed. */
-static int settings_sd_io(int write) {
+/* Native mount lifecycle shared by single-file operations and directory scans. */
+static int settings_sd_mount(void) {
     u32 attach = SN(FAAttach), detach = SN(FADetach), mount = SN(FAMount), unmount = SN(FAUnmount);
-    u32 open = SN(pf2_fopen), read = SN(pf2_fread), wr = SN(pf2_fwrite), close = SN(pf2_fclose);
-    if (!attach || !detach || !mount || !unmount || !open || !read || !wr || !close) return -1;
+    if (!attach || !detach || !mount || !unmount) return -1;
     settings_sd_cache.pages = settings_sd_pages; settings_sd_cache.buffers = settings_sd_buffers;
     settings_sd_cache.fat_pages = settings_sd_cache.data_pages = 4;
     settings_sd_cache.fat_size = settings_sd_cache.data_size = 1;
@@ -79,20 +78,35 @@ static int settings_sd_io(int write) {
         FN(detach, int (*)(char))(drive);
         return -1;
     }
-    char path[] = "A:\\ACCFTRN.CFG";
-    path[0] = drive;
+    return drive;
+}
+static int settings_sd_unmount(char drive) {
+    int result = FN(SN(FAUnmount), int (*)(char, u32))(drive, 0);
+    return (result == 0 || result == 1) && !FN(SN(FADetach), int (*)(char))(drive);
+}
+static int settings_sd_mounted_file(int write, char *path, void *record, u32 size) {
+    u32 open = SN(pf2_fopen), read = SN(pf2_fread), wr = SN(pf2_fwrite), close = SN(pf2_fclose);
+    if (!open || !read || !wr || !close) return -1;
     void *file = FN(open, void *(*)(const char *, const char *))(path, write ? "wb" : "rb");
-    int ok = 0;
-    if (file) {
-        u32 count = FN(write ? wr : read, u32 (*)(void *, u32, u32, void *))(settings_record, 1, sizeof(settings_record), file);
-        int result = FN(close, int (*)(void *))(file);
-        ok = count == sizeof(settings_record) && result == 0;
-    }
-    int unlocked = FN(unmount, int (*)(char, u32))(drive, 0);
-    if (unlocked == 0 || unlocked == 1) {
-        if (FN(detach, int (*)(char))(drive)) ok = 0;
-    } else ok = 0;
-    return ok;
+    if (!file) return 0;
+    u32 count = FN(write ? wr : read, u32 (*)(void *, u32, u32, void *))(record, 1, size, file);
+    u8 extra;
+    int trailing = !write && count == size && FN(read, u32 (*)(void *,u32,u32,void *))(&extra, 1, 1, file) != 0;
+    int result = FN(close, int (*)(void *))(file);
+    return count == size && !trailing && result == 0;
+}
+/* -1: unavailable, 0: present but missing/failed, 1: completed. */
+static int settings_sd_file(int write, char *path, void *record, u32 size) {
+    int drive = settings_sd_mount();
+    if (drive < 0) return -1;
+    path[0] = (char)drive;
+    int ok = settings_sd_mounted_file(write, path, record, size);
+    return settings_sd_unmount((char)drive) ? ok : 0;
+}
+
+static int settings_sd_io(int write) {
+    char path[] = "A:\\ACCFTRN.CFG";
+    return settings_sd_file(write, path, settings_record, sizeof(settings_record));
 }
 
 static int settings_nand_io(int write) {

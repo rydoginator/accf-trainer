@@ -20,6 +20,23 @@ functions={
  'ERRAND':'findErrandAll__14dPrivateData_cFP14dPrivateData_cP16dAnmPersonalID_ciUl',
  'UMBRELLA':'pickUmbrella__9dAnimal_cFv',
  'OUTDOOR':'addToOutdoorQueue__14dAnimalBlock_cFUl', 'CHECKSUM':'updateChecksum__13dAnimalSave_cFv',
+ 'CLEAR':'clear__9dAnimal_cFv', 'COMPACT':'compactOutdoorQueue__14dAnimalBlock_cFv',
+ 'REMOVE_HOUSE':'removeNpcHouse__19dSaveBuildingList_cFUl',
+ 'HOUSE_POS':'getNpcHousePos__19dSaveBuildingList_cCFPiPiUl',
+ 'SET_HOUSE_POS':'setPos__19dSaveBuildingList_cFiiQ25dItem4Item',
+ 'PUSH_MOVED':'pushMovedOut__14dAnimalBlock_cFUs',
+}
+extra_functions={
+ 'SD_FIRST':'FAFsfirst', 'SD_NEXT':'FAFsnext', 'SD_ERR':'FAErrnum',
+ 'SICK_IDX':'getSickAnimalIdx__14dAnimalBlock_cFv',
+ 'SICK_START':'start__12dQuestSick_cFi', 'SICK_CLEAR':'clear__12dQuestSick_cFv',
+ 'QUEST_START':'start__16dQuestVillager_cFiPC11dPlayerID_cPCQ25dItem4ItemP7dTime_cUcUc',
+ 'QUEST_CLEAR':'clear__16dQuestVillager_cFv', 'MEDICINE':'getMedicine__12dQuestSick_cFv',
+ 'CLEAR_PLACE_TIME':'clearPlaceChangeTime__9dAnimal_cFv',
+}
+extra_branches={
+ 'SD_FIRST':(3,'pfstub_fsfirst'), 'SD_NEXT':(3,'pfstub_fsnext'), 'SD_ERR':(3,'pfstub_errnum'),
+ 'MEDICINE':(1,'__ct__Q25dItem4ItemFi'), 'CLEAR_PLACE_TIME':(1,'reset__12dTimeStamp_cFv'),
 }
 def sym(r,s):
  config=r if '_' in r else r+'_00'
@@ -37,7 +54,7 @@ ref={'RUUE01':args.usa_dol,'RUUP01':args.pal_dol}
 profiles={}
 for p in sorted(P.glob('*.json')):
  r=p.stem; source='RUUP01' if r[3]=='P' else 'RUUE01'; rows={}
- for alias,s in functions.items():
+ for alias,s in (functions | extra_functions).items():
   a,n=sym(r,s); a0,n0=sym(source,s)
   code=dolwords(ref[source],a0,n0)
   # Full normalized routine AND exact layout-bearing member accesses, not just prologue.
@@ -48,5 +65,8 @@ for p in sorted(P.glob('*.json')):
  cfg=r if '_' in r else r+'_00'
  packs=[a for k,sec,a,n in symbol_rows(D/cfg/'symbols.txt') if k=='sPack__9dNpcSetup' and sec=='.bss']
  assert len(packs)==1, (r,packs)
- profiles[r]={'pack':packs[0], 'functions':rows}
+ profiles[r]={'pack':packs[0], 'functions':{k:rows[k] for k in functions},
+              'extra_functions':{k:rows[k] for k in extra_functions},
+              'extra_branches':{k:[rows[k][0]+word*4,sym(r,dest)[0],int(k.startswith('SD_'))]
+                                for k,(word,dest) in extra_branches.items()}}
 args.output.write_text(json.dumps(profiles,indent=2,sort_keys=True)+'\n')

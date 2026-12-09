@@ -79,7 +79,10 @@ enum {
     NOOK_MENU,
     TOWN_RESIDENT_ACTIONS,
     TOWN_REPLACE_LIST,
-    TOWN_REPLACE_CONFIRM
+    TOWN_REPLACE_CONFIRM,
+    TOWN_VILLAGER_CONFIRM,
+    TOWN_RESTORE_LIST,
+    TOWN_VILLAGER_PROPERTIES
 };
 static int gui_open, screen, cursor, notice_back, keyboard_mode, keyboard_back, keyboard_row,
     warp_confirm = -1;

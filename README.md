@@ -34,7 +34,7 @@ Browse room IDs and warp to locations around town, player houses and other scene
 
 ### Town, shops and museum
 
-Edit acres, terrain, ground items, native fruit, town name, residents, town flags and shop stock. Change Nook's store stage, edit the catalog, open native catalog ordering, and access hair, shoe and fortune editors. The museum editor tracks fossil, fish, insect and painting donations. The nightly town editor can replace a resident using the native database of 210 villagers, retain their house location, and initialize a fresh resident record. See [villager replacement and safety limits](docs/TOWN_EDITOR.md#villager-replacement-11-nightly).
+Edit acres, terrain, ground items, native fruit, town name, residents, town flags and shop stock. Change Nook's store stage, edit the catalog, open native catalog ordering, and access hair, shoe and fortune editors. The museum editor tracks fossil, fish, insect and painting donations. The nightly town editor can replace a resident using the loaded native villager database (210 vanilla or 454 Deluxe villagers), retain their house location, and initialize a fresh resident record. Delete, named multi-snapshot SD backups, a restore-file picker, and resident location, sleep, sickness and moving-out properties are also available in the resident actions menu. See [villager replacement and safety limits](docs/TOWN_EDITOR.md#villager-replacement-11-nightly).
 
 ![Museum donations editor showing fossil, fish, insect and painting totals](resources/museum-donations.png)
 

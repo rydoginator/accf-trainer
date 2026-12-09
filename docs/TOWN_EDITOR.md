@@ -30,25 +30,36 @@ Offsets relative to dSaveTown_c: animals 0x21B20 (stride 0x3040), public works f
 ### Item keyboard
 Press A directly on a ground item, shop item, native fruit, or villager clothing/wallpaper/flooring/held item. Enter a fuzzy name or four-digit/0x-prefixed hex ID using USB keyboard, then select a result. Ground search alone includes field objects. Category-specific searches filter before ranking. B cancels without editing.
 
-## v0.0.21 additions
-Town Grid prompts to select current player tile or choose a grid. Town Name is edited from Town. Shops > Services includes the native Nook stage setter (outdoors), catalog editor and auction inspection. Read TOWN_FLAGS.md and PLAYER_FLAGS.md for named and unidentified flag positions.
 
+## Villager replacement
 
-## Villager replacement (1.1 nightly)
+1. Back up the town and start the patched game from a fresh boot.
+2. HOME > Town > Villagers. Select the resident, then **Villager actions / Raw memory > Replace villager**.
+3. Search by a native name or four-digit/0x-prefixed hexadecimal NPC ID. Submit a blank query for the entire loaded roster. LEFT/RIGHT changes pages. Residents already in town cannot be selected.
+4. Review the old and new names and confirm. The default selection is Cancel. Reload the area before checking the result. Save normally to persist changes.
 
-1. Back up the town and start the patched game from a fresh boot. Enter an empty player-house room while offline, with no dialogue or event in progress.
-2. HOME > Town > Villagers. Select the resident to replace, then **Replace villager / Raw memory > Replace villager**.
-3. Search by English name or 0x-prefixed hexadecimal NPC ID. Submit a blank query for all 210 residents. LEFT/RIGHT changes pages. Residents already in town are marked and cannot be selected.
-4. Review the old and new names and confirm. The default selection is Cancel. Save normally, close the game, and reload before checking the result.
+The original resident slot and independent building-list entry are retained. Native `dAnimal_c::init` initializes a fresh resident from `dNpcSetup::getList`, including identity, personality, clothing, furniture template, wall/floor, default memories and wishes. `mSetupLoaded` remains clear so normal NPC resource loading can supply setup data. Native umbrella selection, appeared/moved-out bookkeeping, outdoor queue and animal-save checksum routines are reused. Old friendship, memories and requests are not transferred. The native appeared flag routine ignores IDs outside its vanilla bitset rather than indexing past its bounds.
 
-The original resident slot and its independent building-list entry are retained. The native `dAnimal_c::init` initializes a fresh resident from `dNpcSetup::getList`, including identity, personality, clothing, furniture template, wall/floor, default memories and wishes. `mSetupLoaded` remains clear so the ordinary NPC resource loader initializes per-villager setup data when the actor is created. Native umbrella selection, appeared/moved-out bookkeeping, outdoor queue and animal-save checksum routines are reused. Old friendship, memories and personal requests are not transferred. The edit does not write NAND directly.
+### Deluxe compatibility
 
-Replacement is deliberately refused during network sessions, saves, scene transitions, dialogue, with a resident actor loaded, for an invalid house or identity, when the selected resident is moving/scheduled to move out or involved in a quest, sickness, home stay or a saved birthday-host assignment. The last move-in slot is retained if it is the replaced resident's slot; native logic uses it to exclude the most recent arrival from the move-out candidates. The search uses English names from the native multilingual template even in Japanese and Korean builds; this matches the existing ASCII Trainer UI.
+The loader now reads the count from the live `dNpcSetup` pack and verifies the returned pointer, all entry IDs, uniqueness and personality values. Vanilla has 210 entries; The capacity is 512 distinct IDs (0–511), not a requirement that they are contiguous.
+
+The replacement browser constructs a temporary native `dAnmPersonalID_c` from each template and calls the existing `getName(language)` engine function. The existing ASCII Trainer renderer falls back to the engine's English name for non-ASCII characters. Hex search remains available. This is not a Unicode rendering upgrade. Deluxe's own setup resources must remain installed for its villagers to load.
+
+### Delete, SD backup and restore
+
+From the same actions menu:
+
+- **Backup Villager to SD:** writes the full `0x3040` native record, town identity, slot, house coordinates and template fingerprint. Files are named after the resident, with an ID and snapshot number, for example `Bob-007D-0001.AVB` and `Bob-007D-0002.AVB` (illustrative IDs). No existing file is overwritten. Native FAT directory lookup confirms the filename is unused before opening it, and checksum/readback checks confirm successful writes. Backups are stored in the SD root.
+- **Delete Villager:** invokes native house removal, moved-out bookkeeping, resident clear, outdoor queue compaction and save checksum updates. Backup first if you want to undo deletion. The native game can still move in another resident later.
+- **Restore Villager from SD:** select any existing or empty destination slot, open the picker, choose a backup and confirm. The picker enumerates real SD files, including legacy `Vttttss.BAK` and named `.AVB` files of the expected size. Up to 512 files can be listed; LEFT/RIGHT changes pages and Refresh rescans. It validates the checksum, source town, template fingerprint, and duplicate residents before committing. Existing destination house positions are retained; an empty slot uses the saved house position if available. Reload the area, and save normally to persist changes.
+
+The per-action player-house, dialogue, actor-loaded, moving and event gates have been removed as requested. The Town Editor itself remains local/offline and requires a valid town save with no loading/saving in progress. There is no direct NAND write. Backups remain town- and template-specific; they are not cross-town transfer files. The record does not include town-wide quest structures. The single town sickness record is cleared or reinitialized when replacing/deleting/restoring a sick resident; shared sickness visit progress is not backed up. Changing a resident while its actor or a related event is active may leave stale state until the native area/actor reload; this has not been gameplay tested.
+
+### Villager properties
+
+From Villager Actions, select **Villager Properties**. Place toggles home/outside; Daytime Plan sets the saved day placement; Sleeping toggles the native asleep state; Sick starts/clears the native illness request and town sickness record; Moving Out toggles the native moving flags. Moving In and Home Stay are also displayed. The native scheduler can update place or sleep again when the scene is loaded or time changes. This is not a permanent schedule override or a live actor teleport. The game permits one sick resident at a time; starting illness will not overwrite an existing quest. Native save checksums are updated.
 
 ### Regional verification and limits
 
-All seven regional builds compile. The 11 optional native function signatures (full normalized code plus layout-bearing memory operands) and the relocated template-pack global were checked against available USA/PAL Rev 0 DOLs and Japanese Rev 1/Korean Rev 1 saved executable memory. Those Japanese and Korean states also contain exactly 210 unique templates with English names and six valid personality values. The other three regional revisions use their mapped symbols and reference signatures; the replacement feature fails closed if its runtime checks disagree. The Korean native name checksum is also corrected, using the previously supplied Korean HOME savestate. Native save layout offsets are taken from the decompilation, not independently gameplay-tested on each revision.
-
-Live Dolphin/Wii execution, actor setup, friendship initialization and save/reload persistence remain to be tested. Check house coordinates before and after, the displayed name/personality, the new resident's house furniture and friendship, interaction indoors/outdoors, duplicate rejection, and persistence after a full game restart. Verify a normal save is accepted and other villagers remain unchanged. No direct NAND modification or save migration is performed.
-
-`generate_villager_bindings.py --cf-decomp PATH --usa-dol PATH --pal-dol PATH` regenerates the checked-in optional bindings from private reference binaries and decompilation symbol maps. Ordinary builds use the checked-in profiles and require no game binaries.
+`generate_villager_bindings.py --cf-decomp PATH --usa-dol PATH --pal-dol PATH` regenerates optional bindings from private original binaries and the decompilation maps. Ordinary builds require no original binaries.

@@ -70,14 +70,25 @@ def villager_bindings(region, profile):
     config = json.loads((ROOT / "src/villager_native.json").read_text())[region]
     data = config["functions"]
     lines = [f"#define VR_NATIVE_PACK 0x{config['pack']:08x}u"]
-    for name, row in sorted(data.items()):
+    for name, row in sorted((data | config.get("extra_functions", {})).items()):
         start, count, _, _ = row
         require(count > 0, f"{name}: invalid function size")
         offset(profile, start)
         offset(profile, start + 4 * (count - 1))
         lines.append(f"#define VR_NATIVE_{name} 0x{start:08x}u")
     lines.append("static const u32 vr_native_checks[][4] = {")
-    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for row in data.values())
+    extra = {"CLEAR", "COMPACT", "REMOVE_HOUSE", "HOUSE_POS", "SET_HOUSE_POS", "PUSH_MOVED"}
+    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in data.items() if name not in extra)
+    lines.extend(["};", "static const u32 vr_action_checks[][4] = {"])
+    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in data.items() if name in extra)
+    lines.append("};")
+    for label, predicate in (("sd_directory", lambda name: name.startswith("SD_")),
+                             ("properties", lambda name: not name.startswith("SD_"))):
+        lines.append(f"static const u32 vr_{label}_checks[][4] = {{")
+        lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in config["extra_functions"].items() if predicate(name))
+        lines.append("};")
+    lines.append("static const u32 vr_extra_branch_checks[][3] = {")
+    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for row in config["extra_branches"].values())
     lines.append("};")
     return "\n".join(lines) + "\n"
 

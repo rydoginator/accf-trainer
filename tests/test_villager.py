@@ -14,12 +14,18 @@ class VillagerTests(unittest.TestCase):
         self.assertEqual(set(config), {p.stem for p in (ROOT / 'src/regions').glob('*.json')})
         for r, v in config.items():
             with self.subTest(region=r):
-                self.assertEqual(len(v['functions']), 11)
+                self.assertEqual(len(v['functions']), 17)
                 self.assertTrue(0x80004000 <= v['pack'] < 0x81800000)
                 self.assertTrue(all(row[1] > 0 and row[2] and row[3] for row in v['functions'].values()))
                 h = villager_bindings(r, load(r))
                 self.assertIn('VR_NATIVE_PACK', h)
                 self.assertIn('VR_NATIVE_INIT', h)
+                self.assertEqual(len(v['extra_functions']),10)
+                self.assertEqual(len(v['extra_branches']),5)
+                self.assertIn('VR_NATIVE_SD_FIRST',h)
+                self.assertIn('VR_NATIVE_SD_NEXT',h)
+                self.assertIn('vr_extra_branch_checks',h)
+                self.assertNotEqual(v['extra_branches']['SD_FIRST'][1],v['extra_branches']['SD_NEXT'][1])
     @unittest.skipUnless(shutil.which('cc'), 'Requires host C compiler')
     def test_policy(self):
         with tempfile.TemporaryDirectory() as d:

@@ -57,24 +57,15 @@ static u8 *animal_at(u8 *t, int i) {
     u8 *v = t + 0x21b20 + i * 0x3040;
     return FN(TR_isValid__16dAnmPersonalID_cCFv, int (*)(void *))(v + 0x224c) ? v : 0;
 }
+static int vr_ascii_name(char *out, const u16 *name);
 static void animal_name(int r, u8 *v) {
-    if (!v) {
-        add(r, "EMPTY");
-        return;
-    }
-    char name[18];
-    const u16 *p = FN(TR_getName__16dAnmPersonalID_cFi,
-                      const u16 *(*)(void *, int))(v + 0x224c, FN(TR_getLanguage__Fv, int (*)(void))());
-    if (p) {
-        int i = 0;
-        for (; i < 8 && p[i]; i++) {
-            name[i] = p[i] >= 32 && p[i] < 127 ? (char)p[i] : '?';
-        }
-        name[i] = 0;
-        add(r, name);
-    } else {
-        add(r, "RESIDENT");
-    }
+    if (!v) { add(r, "EMPTY"); return; }
+    char name[9];
+    const u16 *(*native_name)(void *,int) = FN(TR_getName__16dAnmPersonalID_cFi, const u16 *(*)(void *,int));
+    int lang = FN(TR_getLanguage__Fv, int (*)(void))();
+    if (!vr_ascii_name(name, native_name(v + 0x224c, lang)))
+        vr_ascii_name(name, native_name(v + 0x224c, 1));
+    add(r, name[0] ? name : "RESIDENT");
 }
 #include "villager_replace.h"
 static u8 *friend_record(u8 *v) {
@@ -342,6 +333,12 @@ static int extra_count(void) {
     case TOWN_RESIDENT:
         return 7;
     case TOWN_RESIDENT_ACTIONS:
+        return 6;
+    case TOWN_VILLAGER_PROPERTIES:
+        return 5;
+    case TOWN_RESTORE_LIST:
+        return 1 + max(0, min(6, vr_file_count - vr_file_page * 6));
+    case TOWN_VILLAGER_CONFIRM:
     case TOWN_REPLACE_CONFIRM:
         return 2;
     case TOWN_REPLACE_LIST:
@@ -508,14 +505,46 @@ static void extra_render(void) {
         item_label(5, H(p, 0x3006));
         line(6, "HELD ITEM 0x");
         item_label(6, H(p, 0x3008));
-        line(7, "REPLACE VILLAGER / RAW MEMORY");
+        line(7, "VILLAGER ACTIONS / RAW MEMORY");
         line(8, "A EDIT   FRIENDSHIP LEFT/RIGHT   B BACK");
         break;
     case TOWN_RESIDENT_ACTIONS:
         line(0, "VILLAGER ACTIONS");
         line(1, "REPLACE VILLAGER");
         line(2, "VILLAGER RAW MEMORY");
+        line(3, "DELETE VILLAGER");
+        line(4, "BACKUP VILLAGER TO SD");
+        line(5, "RESTORE VILLAGER FROM SD");
+        line(6, "VILLAGER PROPERTIES");
         line(8, "A SELECT   B BACK");
+        break;
+    case TOWN_VILLAGER_CONFIRM:
+        line(0, vr_action == 2 ? "DELETE VILLAGER" : vr_action == 3 ? "BACKUP VILLAGER" : "RESTORE VILLAGER");
+        add(0, " ");
+        if (vr_action == 4 && vr_file_selected >= 0 && vr_file_selected < vr_file_count) add(0, vr_files[vr_file_selected]);
+        else animal_name(0, town_animal(t));
+        line(1, vr_action == 2 ? "CONFIRM - REMOVE RESIDENT AND HOUSE" : vr_action == 3 ? "CONFIRM - CREATE NEW NAMED BACKUP" : "CONFIRM - RESTORE INTO SELECTED SLOT");
+        line(2, "CANCEL");
+        line(8, vr_action == 3 ? "SD CARD REQUIRED" : "RELOAD AREA AFTER CHANGES");
+        break;
+    case TOWN_RESTORE_LIST:
+        line(0, "SD BACKUPS / PAGE "); dec(0,vr_file_page+1); add(0," OF "); dec(0,max(1,(vr_file_count+5)/6));
+        line(1,"REFRESH SD FILES ("); dec(1,vr_file_count); add(1,")");
+        for(i=1;i<extra_count();i++) line(i+1,vr_files[vr_file_page*6+i-1]);
+        line(8,vr_file_count?"A SELECT   LEFT/RIGHT PAGE   B BACK":"NO BACKUPS FOUND - A REFRESH");
+        break;
+    case TOWN_VILLAGER_PROPERTIES:
+        p=town_animal(t);
+        line(0,"PROPERTIES: "); animal_name(0,p);
+        if (!p) { line(1,"EMPTY SLOT"); break; }
+        line(1,"PLACE: "); add(1,vr_place_name(B(p,0x3034)));
+        line(2,"DAYTIME PLAN: "); add(2,vr_place_name(B(p,0x3033)));
+        line(3,"SLEEPING: "); add(3,B(p,0x3034)==4?"YES":"NO");
+        line(4,"SICK: "); j=vr_is_sick(t); add(4,j<0?"UNAVAILABLE":j?"YES":"NO");
+        line(5,"MOVING OUT: "); add(5,FN(TR_isMovingOut__9dAnimal_cFv,int (*)(void *))(p)?"YES":"NO");
+        line(6,"MOVING IN: "); add(6,H(p,0x3030)&0x4000?"YES":"NO");
+        line(7,"NATIVE HOME STAY: "); add(7,B(p,0x3034)==3?"YES":"NO");
+        line(8,"A CHANGE   RELOAD AREA / SCHEDULE MAY UPDATE");
         break;
     case TOWN_REPLACE_LIST:
         line(0, "REPLACE / PAGE ");
@@ -524,10 +553,11 @@ static void extra_render(void) {
         dec(0, max(1, (replace_count + 5) / 6));
         line(1, "SEARCH: ");
         add(1, replace_query[0] ? replace_query : "ALL VILLAGERS");
+        if (!replace_query[0]) { add(1, " ("); dec(1, replace_roster_count); add(1, ")"); }
         for (i = 1; i < extra_count(); i++) {
             j = replace_ids[replace_page * 6 + i - 1];
             line(i + 1, "0x");
-            hex(i + 1, j, 2);
+            hex(i + 1, j, 4);
             add(i + 1, " ");
             add(i + 1, replace_names[j]);
             if (vr_resident_present(t, j)) add(i + 1, " [IN TOWN]");
@@ -541,7 +571,7 @@ static void extra_render(void) {
         if (replace_id >= 0 && replace_id < VR_NPC_COUNT) add(0, replace_names[replace_id]);
         line(1, "CONFIRM - RESET VILLAGER DATA");
         line(2, "CANCEL");
-        line(8, "HOUSE LOCATION KEPT / SAVE AND RELOAD");
+        line(8, "HOUSE LOCATION KEPT / RELOAD AREA");
         break;
     case TOWN_INFO:
         line(0, "TOWN FUND AND SETTINGS");
@@ -758,6 +788,13 @@ static int extra_back(void) {
         set_screen(edit_page);
         cursor = edit_row;
         return 1;
+    case TOWN_VILLAGER_CONFIRM:
+        set_screen(vr_action == 4 ? TOWN_RESTORE_LIST : TOWN_RESIDENT_ACTIONS);
+        return 1;
+    case TOWN_RESTORE_LIST:
+    case TOWN_VILLAGER_PROPERTIES:
+        set_screen(TOWN_RESIDENT_ACTIONS);
+        return 1;
     case TOWN_REPLACE_CONFIRM:
         set_screen(TOWN_REPLACE_LIST);
         return 1;
@@ -765,8 +802,9 @@ static int extra_back(void) {
         set_screen(TOWN_RESIDENT_ACTIONS);
         return 1;
     case TOWN_RESIDENT_ACTIONS:
-        set_screen(TOWN_RESIDENT);
-        cursor = 6;
+        { u8 *current = town_data();
+        if (current && town_animal(current)) { set_screen(TOWN_RESIDENT); cursor = 6; }
+        else set_screen(TOWN_VILLAGERS); }
         return 1;
     case TOWN_RESIDENT:
         set_screen(TOWN_VILLAGERS);
@@ -842,6 +880,8 @@ static int extra_adjust(int d, int big) {
         villager_page = max(0, min(1, villager_page + d));
         cursor = 0;
         return 1;
+    case TOWN_RESTORE_LIST:
+        vr_file_page=max(0,min(max(0,(vr_file_count-1)/6),vr_file_page+d)); cursor=0; return 1;
     case TOWN_REPLACE_LIST:
         replace_page = max(0, min(max(0, (replace_count - 1) / 6), replace_page + d));
         cursor = 0;
@@ -1004,7 +1044,7 @@ static void extra_activate(void) {
         if (town_animal(t)) {
             set_screen(TOWN_RESIDENT);
         } else {
-            extra_error("EMPTY VILLAGER SLOT");
+            set_screen(TOWN_RESIDENT_ACTIONS); cursor = 4;
         }
         break;
     case TOWN_RESIDENT:
@@ -1027,12 +1067,50 @@ static void extra_activate(void) {
         break;
     case TOWN_RESIDENT_ACTIONS:
         p = town_animal(t);
-        if (!p) break;
+        if (!p && i != 4) { extra_error("EMPTY VILLAGER SLOT - RESTORE AVAILABLE"); break; }
         if (i == 0) vr_open();
-        else {
+        else if (i == 1) {
             raw_addr = (u32)p;
             raw_type = 2;
             set_screen(RAW_MEMORY);
+        } else if (i == 4) vr_open_restore(t);
+        else if (i == 5) set_screen(TOWN_VILLAGER_PROPERTIES);
+        else {
+            vr_capture_slot(t); vr_action = i;
+            set_screen(TOWN_VILLAGER_CONFIRM); cursor = 1;
+        }
+        break;
+    case TOWN_RESTORE_LIST:
+        if (i == 0) vr_open_restore(t);
+        else if (vr_file_page*6+i-1 < vr_file_count) {
+            vr_file_selected=vr_file_page*6+i-1; vr_action=4;
+            set_screen(TOWN_VILLAGER_CONFIRM); cursor=1;
+        }
+        break;
+    case TOWN_VILLAGER_PROPERTIES:
+        p=town_animal(t);
+        if (!p) break;
+        { const char *error=0;
+        if (i==0) error=vr_set_place(t,p,B(p,0x3034)==0?1:0);
+        else if (i==1) error=vr_set_place(t,p,B(p,0x3033)==0?1:0);
+        else if (i==2) error=vr_set_place(t,p,B(p,0x3034)==4?1:4);
+        else if (i==3) error=vr_toggle_sick(t,p);
+        else if (i==4) {
+            FN(FN(TR_isMovingOut__9dAnimal_cFv,int (*)(void *))(p)?TR_clearMoving__9dAnimal_cFv:TR_setMovingOut__9dAnimal_cFv,void (*)(void *))(p);
+            FN(TR_updateChecksum__13dAnimalSave_cFv,void (*)(void *))(t+VR_TOWN_ANIMALS);
+        }
+        if (error) extra_error(error); }
+        break;
+    case TOWN_VILLAGER_CONFIRM:
+        if (i == 1) set_screen(vr_action == 4 ? TOWN_RESTORE_LIST : TOWN_RESIDENT_ACTIONS);
+        else {
+            p = town_animal(t);
+            const char *error = vr_action == 2 ? vr_delete(t, p) : vr_action == 3 ? vr_backup(t, p) : vr_restore(t, p);
+            if (error) extra_error(error);
+            else {
+                set_screen(vr_action == 2 ? TOWN_VILLAGERS : TOWN_RESIDENT_ACTIONS);
+                extra_error(vr_action == 2 ? "VILLAGER DELETED - RELOAD AREA" : vr_action == 3 ? "SD BACKUP VERIFIED" : "VILLAGER RESTORED - RELOAD AREA");
+            }
         }
         break;
     case TOWN_REPLACE_LIST:
@@ -1050,7 +1128,7 @@ static void extra_activate(void) {
             if (error) extra_error(error);
             else {
                 set_screen(TOWN_RESIDENT);
-                extra_error("VILLAGER REPLACED - SAVE AND RELOAD GAME");
+                extra_error("VILLAGER REPLACED - RELOAD AREA");
             }
         }
         break;
