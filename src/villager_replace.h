@@ -162,8 +162,9 @@ static void vr_open(void) {
     static const char empty[34] = {0};
     u8 *t = town_data();
     u8 *p = t ? town_animal(t) : 0;
-    if (!p) { extra_error("VILLAGER SLOT EMPTY"); return; }
-    memcpy(replace_old_identity, p + VR_ID_OFFSET, VR_ID_SIZE);
+    if (!t || villager_slot < 0 || villager_slot >= VR_SLOTS) { extra_error("INVALID VILLAGER SLOT"); return; }
+    (void)p;
+    memcpy(replace_old_identity, t + VR_TOWN_ANIMALS + villager_slot * VR_RECORD_SIZE + VR_ID_OFFSET, VR_ID_SIZE);
     replace_id = -1;
     vr_search(empty);
 }
@@ -242,6 +243,47 @@ static const char *vr_toggle_sick(u8 *t, u8 *p) {
     FN(VR_NATIVE_CHECKSUM,void (*)(void *))(block);
     return 0;
 }
+/* The native lost-key request is town-wide (dAnimalBlock::tryStartLostItem).
+ * Start it for the selected slot instead of selecting a random resident.
+ * The regular NPC scheduler, talk and fishing systems consume this request. */
+static int vr_lock_ready(void) {
+    return vr_properties_ready() && vr_native_ready() &&
+        vr_check_table(vr_lock_checks, sizeof(vr_lock_checks)/sizeof(*vr_lock_checks));
+}
+static int vr_is_locked_out(u8 *p) {
+    return vr_locked_out(B(p,0x2bf0), B(p,0x2bf1));
+}
+static const char *vr_toggle_lock(u8 *t, u8 *p) {
+    if (!p || !vr_lock_ready()) return "LOST KEY SIGNATURE MISMATCH";
+    if (trainer_dialogue_visible() || saving() || loading()) return "WAIT FOR GAME TO FINISH";
+    u8 *block=t+VR_TOWN_ANIMALS, *quest=p+0x2be6, *lost=block+0x1e2ca;
+    int idx=FN(VR_NATIVE_LOCK_IDX,int (*)(void *))(block);
+    void *now=FN(TR_getCurrent__7dTime_cFv,void *(*)(void))();
+    if (!now) return "GAME CLOCK NOT READY";
+    if (vr_is_locked_out(p)) {
+        if (idx!=villager_slot) return "LOST KEY RECORD CONFLICT";
+        /* Same town cooldown update and native clear used by completed requests. */
+        FN(VR_NATIVE_LOCK_TIME,void (*)(void *,const void *))(lost,now);
+        FN(VR_NATIVE_QUEST_CLEAR,void (*)(void *))(quest);
+    } else {
+        if (idx>=0) return "LOST KEY QUEST ALREADY ACTIVE";
+        if (B(quest,0x0a)!=21 || FN(VR_NATIVE_MOVING,int (*)(void *))(p) ||
+            FN(VR_NATIVE_QUEST,int (*)(void *,void *,int,int))(block,p+VR_ID_OFFSET,2,1)!=21)
+            return "VILLAGER HAS AN ACTIVE QUEST OR MOVE";
+        /* Hidden Item result pointer r3, dLostQuest this in r4. */
+        u16 key __attribute__((aligned(4)))=0;
+        FN(VR_NATIVE_LOCK_KEY,void (*)(u16 *,void *))(&key,lost);
+        FN(VR_NATIVE_QUEST_START,int (*)(void *,int,const void *,const u16 *,void *,u8,u8))
+            (quest,6,0,&key,now,4,0); /* native 12-hour deadline */
+        if (!vr_is_locked_out(p)) return "NATIVE LOST KEY INIT FAILED";
+        FN(VR_NATIVE_LOCK_SET,void (*)(void *,const void *,int,const u16 *))(lost,now,villager_slot,&key);
+        B(p,0x3033)=B(p,0x3034)=0;
+        FN(VR_NATIVE_CLEAR_PLACE_TIME,void (*)(void *))(p);
+        FN(VR_NATIVE_OUTDOOR,int (*)(void *,u32))(block,villager_slot);
+    }
+    FN(VR_NATIVE_CHECKSUM,void (*)(void *))(block);
+    return 0;
+}
 /* Illness is split between the resident's request and one town-level
  * sickness record. Reconcile it when replacing/deleting/restoring a slot. */
 static int vr_record_sick(u8 *p) { return p && B(p,0x2bf0)==5; }
@@ -258,13 +300,45 @@ static void vr_sick_transfer_commit(u8 *t, int restoring_sick) {
     if ((signed char)B(sick,0x42)==villager_slot) FN(VR_NATIVE_SICK_CLEAR,void (*)(void *))(sick);
     if (restoring_sick) FN(VR_NATIVE_SICK_START,void (*)(void *,int))(sick,villager_slot);
 }
+static int vr_edit_ready(void) {
+    return vr_check_table(vr_edit_checks, sizeof(vr_edit_checks)/sizeof(*vr_edit_checks));
+}
+static int vr_house_pos(u8 *t, int *x, int *z);
+/* Existing houses are always retained. For an empty slot use the native
+ * reserve-site planner if the preferred backup coordinate cannot be used. */
+static const char *vr_ensure_house(u8 *t, int x, int z) {
+    int hx,hz;
+    if (!vr_actions_ready() || !vr_edit_ready()) return "HOUSE SIGNATURE MISMATCH";
+    if (vr_house_pos(t,&hx,&hz)) return 0;
+    if (scene()!=0) return "GO OUTSIDE TO PLACE NEW HOUSE";
+    u16 house=0xd009+villager_slot;
+    if (x>0 && x<112 && z>0 && z<112 &&
+        FN(VR_NATIVE_EDIT_SITE,int (*)(void *,int,int))(t+VR_BUILDING_LIST,x,z) &&
+        FN(VR_NATIVE_SET_HOUSE_POS,int (*)(void *,int,int,const u16 *))(t+VR_BUILDING_LIST,x,z,&house)) return 0;
+    if (FN(VR_NATIVE_EDIT_HOUSE,int (*)(void *,u32))(t+VR_BUILDING_LIST,villager_slot)) return 0;
+    return "NO FREE NATIVE HOUSE SITE";
+}
+static int vr_origin_conflicts(u8 *t, u8 *draft) {
+    for (int i=0;i<VR_SLOTS;i++) {
+        u8 *other=animal_at(t,i);
+        if (i!=villager_slot && other && vr_identity_equal(other+VR_ID_OFFSET,draft+VR_ID_OFFSET)) return 1;
+    }
+    return 0;
+}
+static void vr_unique_identity(u8 *t,u8 *draft) {
+    if (!vr_origin_conflicts(t,draft)) return;
+    /* Native ID equality has no per-slot discriminator. Assign a distinct
+     * origin number to a clone, rather than aliasing quests and mood entries. */
+    for (unsigned serial=1;serial<0x7fff;serial++) {
+        vr_clone_origin(draft+VR_ID_OFFSET,serial);
+        if (!vr_origin_conflicts(t,draft)) return;
+    }
+}
 static const char *vr_preflight(u8 *t, u8 *p, int id) {
     const char *error = vr_context(t, p);
     if (error) return error;
-    if (!p) return "VILLAGER SLOT EMPTY";
-    if (id < 0 || id >= VR_NPC_COUNT || vr_resident_present(t, id)) return "VILLAGER ALREADY LIVES HERE";
-    if (!FN(VR_NATIVE_HOUSE, int (*)(void *,u32))(t + VR_BUILDING_LIST, villager_slot))
-        return "VILLAGER HOUSE HAS NO SAVED LOCATION";
+    if (id < 0 || id >= VR_NPC_COUNT) return "INVALID VILLAGER ID";
+    if (!vr_actions_ready() || !vr_edit_ready()) return "VILLAGER EDIT SIGNATURE MISMATCH";
     return 0;
 }
 static const char *vr_replace(u8 *t, int id) {
@@ -293,11 +367,14 @@ static const char *vr_replace(u8 *t, int id) {
             FN(TR_MEMFreeToExpHeap, void (*)(void *,void *))(heap,draft);
             return sick_error;
         }
+        const char *house_error=vr_ensure_house(t,0,0);
+        if (house_error) { FN(TR_MEMFreeToExpHeap, void (*)(void *,void *))(heap,draft); return house_error; }
+        vr_unique_identity(t,draft);
         vr_sick_transfer_commit(t,0);
         FN(VR_NATIVE_UMBRELLA, int (*)(void *))(draft);
         /* Only the villager's record is replaced. Native building list and
          * field placement are untouched, including their checksums. */
-        memcpy(p, draft, VR_RECORD_SIZE);
+        memcpy(t + VR_TOWN_ANIMALS + villager_slot * VR_RECORD_SIZE, draft, VR_RECORD_SIZE);
         u8 *block = t + VR_TOWN_ANIMALS;
         FN(VR_NATIVE_APPEARED, void (*)(void *,u16))(block, id);
         FN(VR_NATIVE_REMOVE_MOVED, void (*)(void *,u16))(block, id);
@@ -445,34 +522,33 @@ static const char *vr_restore(u8 *t, u8 *p) {
     if (settings_sd_file(0, path, vr_backup_file, sizeof(vr_backup_file)) != 1) return "BACKUP FILE NOT READABLE";
     if (!vr_backup_valid_any_slot(vr_backup_file, sizeof(vr_backup_file)))
         return "INVALID OR CORRUPT VILLAGER BACKUP";
-    if (!vr_backup_same_town(vr_backup_file, t + TR_TOWN_ID))
-        return "BACKUP BELONGS TO ANOTHER TOWN";
     u8 *draft = vr_backup_file + VR_BACKUP_HEADER;
     u16 id = H(draft, VR_NPC_OFFSET);
     if (!FN(TR_isValid__16dAnmPersonalID_cCFv, int (*)(void *))(draft + VR_ID_OFFSET))
         return "INVALID BACKUP VILLAGER IDENTITY";
     u8 *tmpl = vr_template(id);
-    if (!tmpl || W(vr_backup_file, 20) != vr_hash_bytes(tmpl, VR_TEMPLATE_SIZE, 2166136261u))
-        return "BACKUP NEEDS ORIGINAL VILLAGER TEMPLATE PACK";
-    for (int i = 0; i < VR_SLOTS; i++) {
-        u8 *other = animal_at(t, i);
-        if (i != villager_slot && other && H(other, VR_NPC_OFFSET) == id)
-            return "VILLAGER ALREADY LIVES HERE";
-    }
+    if (!tmpl || !vr_valid_template_fields(id,B(draft,VR_ID_OFFSET+0xbe)<<4))
+        return "BACKUP VILLAGER NOT IN CURRENT TEMPLATE PACK";
+    /* AVB1 size/checksum and a valid local ID remain required. The template
+     * hash is informational; different regional/mod defaults are allowed. */
     error=vr_sick_transfer_check(t,p,draft);
     if (error) return error;
-    int x = (int)W(vr_backup_file, 12), z = (int)W(vr_backup_file, 16), hx, hz;
-    if (x <= 0 || x >= 256 || z <= 0 || z >= 256) return "INVALID BACKUP HOUSE LOCATION";
-    if (!vr_house_pos(t, &hx, &hz)) {
-        /* CodeWarrior passes dItem::Item by address (verified lhz r0,0(r6)). */
-        u16 house = 0xd009 + villager_slot;
-        if (!FN(VR_NATIVE_SET_HOUSE_POS, int (*)(void *,int,int,const u16 *))(t + VR_BUILDING_LIST, x, z, &house))
-            return "ORIGINAL HOUSE LOCATION OCCUPIED";
-    }
+    int x = (int)W(vr_backup_file, 12), z = (int)W(vr_backup_file, 16);
+    /* Cross-town coordinates may point to incompatible terrain. Use the
+     * current town's native house-site planner instead. */
+    int same_town=1;
+    for (int i=0;i<0x15;i++) if (B(vr_backup_file,24+i)!=B(t,TR_TOWN_ID+i)) same_town=0;
+    error=vr_ensure_house(t,same_town?x:0,same_town?z:0);
+    if (error) return error;
     /* All failure checks precede the commit. Native save updates its CRC. */
     u8 *block = t + VR_TOWN_ANIMALS;
     vr_sick_transfer_commit(t,vr_record_sick(draft));
-    memcpy(block + villager_slot * VR_RECORD_SIZE, draft, VR_RECORD_SIZE);
+    u8 *resident = block + villager_slot * VR_RECORD_SIZE;
+    memcpy(resident, draft, VR_RECORD_SIZE);
+    /* Native dAnimalBlock_c::moveInAnimal updates mID.mLand to the
+     * destination, preserving mLand2 (origin) and the resident's history. */
+    vr_rebind_current_town(resident, t + TR_TOWN_ID);
+    vr_unique_identity(t,resident);
     FN(VR_NATIVE_APPEARED, void (*)(void *,u16))(block, id);
     FN(VR_NATIVE_REMOVE_MOVED, void (*)(void *,u16))(block, id);
     FN(VR_NATIVE_OUTDOOR, int (*)(void *,u32))(block, villager_slot);

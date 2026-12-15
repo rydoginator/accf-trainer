@@ -80,14 +80,8 @@
   {
     "group": "Town and shops",
     "id": "catalog",
-    "title": "Catalog sections and native purchases",
-    "steps": "Fill a section, open native catalog, buy an order with wallet or money bags, confirm payment, delivery, and insufficient funds handling."
-  },
-  {
-    "group": "Town and shops",
-    "id": "services",
-    "title": "Shampoodle, Kicks and fortune edits",
-    "steps": "Test hairstyle, active shoe service and fortune editors with original scene context."
+    "title": "Catalog section editor",
+    "steps": "Fill and clear a section; check the saved catalog in Nook’s normal in-game service."
   },
   {
     "group": "Town and shops",
@@ -136,12 +130,6 @@
     "id": "sfx",
     "title": "Sound effects and automatic heap cleanup",
     "steps": "Audition consecutive effects, load another bank, stop playback and check free heap. Return to normal audio."
-  },
-  {
-    "group": "Tools and persistence",
-    "id": "native_menus",
-    "title": "Native menu browser",
-    "steps": "Open each enabled menu and return. Confirm unsupported contexts are refused."
   },
   {
     "group": "Tools and persistence",

@@ -1,13 +1,7 @@
-/* Native menu lifecycle and inventory editors, RUUE01 Rev 0. */
-#include "native_menu_names.h"
+/* Inventory editors, player animation preview and dialogue locks. */
 #include "player_animation_names.h"
-static int storage_page, native_menu_page;
-static int native_menu_active, native_menu_id;
-static u32 native_menu_player, native_menu_room;
-static u8 native_menu_pid[0x2c];
-static int preview_frames;
+static int storage_page, preview_frames;
 static u32 preview_player, preview_room;
-static const char *native_menu_feedback;
 static int storage_limit(void) {
     return screen == PLAYER_CLOSET ? 160 : 15;
 }
@@ -80,7 +74,7 @@ static int trainer_dialogue_visible(void) {
 static u32 move_table, move_rel, move_prev[3];
 static int trainer_move_lock(u8 *a) {
     return a == active_player() && ptr(a, 0x2274) && W(a, 0x222c) <= 2 &&
-           (native_menu_active || trainer_dialogue_visible() ||
+           (trainer_dialogue_visible() ||
             (preview_frames && W(a, 0) == preview_player && scene() == preview_room));
 }
 static void trainer_move_do(u8 *a, int i) {
@@ -175,93 +169,7 @@ static int player_preview(u8 *a, int id, int stop) {
     preview_frames = stop ? 0 : 180;
     return 1;
 }
-/* Native catalog selects the item; Nook's talk state normally does the transaction.
- * Copy its exact TMAIL_NPC_Tanukichi template, sender and paper index. Check
- * the postbox capacity first and charge before enqueueing. Restore changed
- * money pockets and wallet if the queue unexpectedly refuses the letter. */
-static const char *native_catalog_order(u8 *p) {
-    u16 item = FN(TR_fn_8019AD30, u16 (*)(void))();
-    if (!valid_item(item) || item == 0xfff1) {
-        return "CATALOG ITEM INVALID";
-    }
-    int price = FN(TR_getShopPrice__Q25dItem4ItemFv, int (*)(const u16 *))(&item);
-    if (price <= 0 || price > 100000000 ||
-        FN(TR_getPocketMoney__14dPrivateData_cCFv, int (*)(void *))(p) < price) {
-        return "ORDER REFUSED - NOT ENOUGH BELLS";
-    }
-    u8 *t = town_data();
-    if (!t) {
-        return "ORDER REFUSED - TOWN UNAVAILABLE";
-    }
-    u32 stage = W(t, 0x630c0);
-    u16 kind = stage < 3 ? stage + 1 : stage == 4 ? 4 : 0;
-    const u8 sender[3] = {3, 0, 0};
-    const int paper = 0x154;
-    u32 mail[0x390 / 4] __attribute__((aligned(32)));
-    for (int i = 0; i < 0x390 / 4; i++) {
-        mail[i] = 0;
-    }
-    FN(TR___ct__7dMail_cFv, void (*)(void *))(mail);
-    FN(TR_setupSystem__7dMail_cFPCUsPCcPCUcPC13dPersonalID_cPCi,
-       void (*)(void *, const u16 *, const char *, const u8 *, const void *, const int *))(
-        mail, &kind, "TMAIL_NPC_Tanukichi", sender, p + TR_PLAYER_ID, &paper);
-    FN(TR_setPresent__7dMail_cFUsUc, void (*)(void *, u16, u8))(mail, item, 0xff);
-    u8 *extra = FN(TR_getExtra__11dSaveData_cFv, u8 * (*)(void))();
-    if (!ptr(extra, 0x19bd40) || FN(TR_findEmpty__10dPostBox_cFv, int (*)(void *))(extra + 0x189c38) < 0) {
-        return "ORDER REFUSED - POSTBOX FULL";
-    }
-    u32 wallet = W(p, TR_PLAYER_BELLS);
-    u16 pockets[15];
-    for (int i = 0; i < 15; i++) {
-        pockets[i] = H(p, TR_PLAYER_POCKETS + 2 * i);
-    }
-    if (!FN(TR_payMoney__14dPrivateData_cFii, int (*)(void *, int, int))(p, price, 0)) {
-        return "ORDER REFUSED - PAYMENT FAILED";
-    }
-    if (!FN(TR_add__11dPostOfficeFP7dMail_c, int (*)(void *))(mail)) {
-        for (int i = 0; i < 15; i++) {
-            if (H(p, TR_PLAYER_POCKETS + 2 * i) != pockets[i]) {
-                FN(TR_setPocket__14dPrivateData_cFPCQ25dItem4Itemii,
-                   void (*)(void *, const u16 *, int, int))(p, &pockets[i], i, 0);
-            }
-        }
-        W(p, TR_PLAYER_BELLS) = wallet;
-        return "ORDER REFUSED - PAYMENT REFUNDED";
-    }
-    return "ORDER PAID - NOOK WILL SEND MAIL";
-}
-static void open_native_menu(int n) {
-    u8 *a = active_player(), *p = priv();
-    if (n < 0 || n >= 122 || !native_menu_allowed(n)) {
-        status("MENU NEEDS ORIGINAL CALLER CONTEXT");
-        notice(screen);
-        return;
-    }
-    if (!warp_safe(a) || !current_saved() || trainer_dialogue_visible() || !p) {
-        status("SELECT ACTIVE RESIDENT / LEAVE DIALOGUE");
-        notice(screen);
-        return;
-    }
-    if (!trainer_install_move_lock()) {
-        status("NATIVE PLAYER LOCK UNAVAILABLE");
-        notice(screen);
-        return;
-    }
-    if (!FN(TR_fn_8019AF40, int (*)(u8))(n)) {
-        trainer_release_move_lock();
-        status("NATIVE MENU MANAGER NOT READY");
-        notice(screen);
-        return;
-    }
-    native_menu_id = n;
-    native_menu_active = 1;
-    native_menu_player = W(a, 0);
-    native_menu_room = scene();
-    memcpy(native_menu_pid, p + TR_PLAYER_ID, sizeof(native_menu_pid));
-    preview_frames = 0;
-    close_session();
-}
-static void native_menu_tick(void) {
+static void player_preview_tick(void) {
     u8 *a = active_player();
     if (preview_frames) {
         if (!safe(a) || scene() != preview_room || W(a, 0) != preview_player || gui_open ||
@@ -274,24 +182,7 @@ static void native_menu_tick(void) {
             }
         }
     }
-    if (native_menu_active) {
-        if (!safe(a) || W(a, 0) != native_menu_player || scene() != native_menu_room) {
-            native_menu_active = 0;
-        } else if (FN(TR_fn_8019A76C, int (*)(void))()) {
-            native_menu_active = 0;
-            if (native_menu_id == 0x3a && *(u8 *)TR_lbl_8074EA7D == 1) {
-                u8 *p = FN(TR_getCurrentPlayer__12dPlayerMgr_cFv, u8 * (*)(void))();
-                int same = ptr(p, TR_PLAYER_SIZE);
-                for (unsigned i = 0; same && i < sizeof(native_menu_pid); i++) {
-                    if (B(p, TR_PLAYER_ID + i) != native_menu_pid[i]) {
-                        same = 0;
-                    }
-                }
-                native_menu_feedback = same ? native_catalog_order(p) : "ORDER REFUSED - RESIDENT CHANGED";
-            }
-        }
-    }
-    if (native_menu_active || preview_frames || trainer_dialogue_visible()) {
+    if (preview_frames || trainer_dialogue_visible()) {
         trainer_install_move_lock();
     } else if (move_table) {
         trainer_release_move_lock();
@@ -304,7 +195,7 @@ static void native_menu_tick(void) {
     __asm__(".text\n.globl native_" #name "\nnative_" #name                                                \
             ":\nstwu 1,-16(1)\nlis 12," TR_STRING(hi) "\nori 12,12," TR_STRING(lo) "\nmtctr 12\nbctr\n");  \
     int trainer_##name(u8 *a) {                                                                            \
-        return native_menu_active || trainer_dialogue_visible() ? 1 : native_##name(a);                    \
+        return trainer_dialogue_visible() ? 1 : native_##name(a);                    \
     }
 HUD_WRAP(clock_draw, TR_CONT_CLOCK_DRAW_HI, TR_CONT_CLOCK_DRAW_LO)
 HUD_WRAP(icons_draw, TR_CONT_ICONS_DRAW_HI, TR_CONT_ICONS_DRAW_LO)

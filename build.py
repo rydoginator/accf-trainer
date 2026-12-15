@@ -19,6 +19,7 @@ from region import REGIONS, ROOT, header, branch, require, rel_bytes, REL_ENTRIE
 from signatures import Rel
 from native_seeds import HOOKS
 from trainer_version import project_version
+from package_paths import asset_root, xml_name, region_tag
 VERSION = os.environ.get("VERSION", "").strip() or project_version(ROOT)
 
 
@@ -83,7 +84,12 @@ def villager_bindings(region, profile):
     lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in data.items() if name in extra)
     lines.append("};")
     for label, predicate in (("sd_directory", lambda name: name.startswith("SD_")),
-                             ("properties", lambda name: not name.startswith("SD_"))):
+                             ("properties", lambda name: not name.startswith(("SD_", "MOOD_", "GATHER_", "EDIT_", "LOCK_", "QUEST_NICK", "QUEST_GREET", "QUEST_WISH_", "QUEST_MATCH", "QUEST_APPT_", "QUEST_HIDE_", "QUEST_OFFER_"))),
+                             ("mood", lambda name: name.startswith("MOOD_")),
+                             ("edit", lambda name: name.startswith("EDIT_")),
+                             ("gather", lambda name: name.startswith("GATHER_")),
+                             ("lock", lambda name: name.startswith("LOCK_")),
+                             ("quest", lambda name: name in ('QUEST_NICK', 'QUEST_GREET', 'QUEST_WISH_ITEM', 'QUEST_MATCH', 'QUEST_APPT_CAN', 'QUEST_APPT_START', 'QUEST_HIDE_CAN', 'QUEST_HIDE_ASK', 'QUEST_OFFER_SET', 'QUEST_OFFER_CLEAR', 'QUEST_WISH_SET'))):
         lines.append(f"static const u32 vr_{label}_checks[][4] = {{")
         lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in config["extra_functions"].items() if predicate(name))
         lines.append("};")
@@ -158,7 +164,7 @@ def build(region, profile, args, dol=None):
     label = f'ACCF_Trainer_v{VERSION}' + ('' if region == 'RUUE01' else '_' + region) + ('' if args.public else '-local-' + args.build_id)
     out = args.output / label
     riiv = out / 'riivolution'
-    dirname = f'accf_trainer_{region}/{args.build_id}'
+    dirname = f'{asset_root(region)}/{args.build_id}'
     assets = riiv / dirname
     # Never overwrite another mod directory. Only replace this build's own output.
     if out.exists():
@@ -169,10 +175,12 @@ def build(region, profile, args, dol=None):
     ET.SubElement(root, 'id', game=game, developer='01', version=str(revision))
     opts = ET.SubElement(root, 'options')
     sec = ET.SubElement(opts, 'section', name='ACCF Trainer')
-    opt = ET.SubElement(sec, 'option', name=f'Trainer v{VERSION}' + ('' if args.public else ' local-' + args.build_id), id='trainer', default='1')
+    opt = ET.SubElement(sec, 'option', name=f'Trainer v{VERSION}' + ('' if args.public else ' local-' + args.build_id), id='tr' + region_tag(region), default='1')
     choice = ET.SubElement(opt, 'choice', name='Enabled')
-    ET.SubElement(choice, 'patch', id='trainer')
-    patch = ET.SubElement(root, 'patch', id='trainer')
+    patch_id = 'tr' + region_tag(region) + args.build_id
+    ET.SubElement(choice, 'patch', id=patch_id)
+    ET.SubElement(opt, 'choice', name='Disabled')
+    patch = ET.SubElement(root, 'patch', id=patch_id)
     expected = bytearray(dol) if dol is not None else None
     for o,v in sorted(changes.items()):
         name = f'{o:08X}.bin'
@@ -186,7 +194,7 @@ def build(region, profile, args, dol=None):
         expected += payload
     ET.SubElement(patch, 'file', disc='main.dol', external=dirname + '/payload.bin', offset=hex(f), resize='true')
     ET.indent(root)
-    ET.ElementTree(root).write(riiv / f'ACCF_Trainer_{region}.xml', encoding='utf-8', xml_declaration=True)
+    ET.ElementTree(root).write(riiv / xml_name(region), encoding='utf-8', xml_declaration=True)
     # Keep the reconstruction assertion in the build, not args generated report.
     if dol is not None:
         rebuilt = bytearray(dol)
@@ -204,7 +212,7 @@ def build(region, profile, args, dol=None):
     return (out, result)
 
 def bundle(outputs,a):
-    suffix = 'MultiRegion' if len(outputs) == len(REGIONS) else 'MultiRegion_' + '-'.join((region for region in REGIONS if any(((out / 'riivolution' / ('accf_trainer_' + region)).is_dir() for (out, _) in outputs))))
+    suffix = 'MultiRegion' if len(outputs) == len(REGIONS) else 'MultiRegion_' + '-'.join((region for region in REGIONS if any(((out / 'riivolution' / asset_root(region)).is_dir() for (out, _) in outputs))))
     name = f'ACCF_Trainer_v{VERSION}_{suffix}' + ('' if a.public else '-local-' + a.build_id)
     d = a.output / name
     if d.exists():

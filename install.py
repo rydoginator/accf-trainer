@@ -3,6 +3,7 @@
 import argparse, os, shutil, zipfile, datetime, tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
+from package_paths import is_trainer_xml, is_asset_root
 ROOT = Path(__file__).resolve().parent
 
 def default_destination():
@@ -15,7 +16,7 @@ def default_destination():
 def members(package):
     if package.is_dir():
         base = package / 'riivolution' if (package / 'riivolution').is_dir() else package
-        return {f.relative_to(base).as_posix(): f.read_bytes() for f in base.rglob('*') if f.is_file() and (f.relative_to(base).parts[0].startswith('accf_trainer_') or (f.name.startswith('ACCF_Trainer_') and f.suffix == '.xml'))}
+        return {f.relative_to(base).as_posix(): f.read_bytes() for f in base.rglob('*') if f.is_file() and (is_asset_root(f.relative_to(base).parts[0]) or (len(f.relative_to(base).parts) == 1 and is_trainer_xml(f.name)))}
     with zipfile.ZipFile(package) as z:
         out = {}
         for i in z.infolist():
@@ -25,7 +26,7 @@ def members(package):
             p = PurePosixPath(rel)
             if p.is_absolute() or '..' in p.parts or '\\' in rel or ':' in rel or not p.parts:
                 raise ValueError('Unsafe archive path')
-            if p.parts[0].startswith('accf_trainer_') or (len(p.parts)==1 and p.name.startswith('ACCF_Trainer_') and p.suffix=='.xml'):
+            if is_asset_root(p.parts[0]) or (len(p.parts)==1 and is_trainer_xml(p.name)):
                 if rel in out:
                     raise ValueError('Duplicate archive path')
                 out[rel] = z.read(i)
@@ -50,13 +51,18 @@ def install(package,destination,dry_run=False):
     selectors = set()
     for n in xml:
         r = ET.fromstring(files[n])
-        selectors.add(disc_selector(r))
+        selector = disc_selector(r)
+        if selector in selectors:
+            raise ValueError(f'Duplicate trainer disc selector: {selector}')
+        selectors.add(selector)
         for el in r.findall('./patch/file'):
             ext = el.get('external', '')
             if ext not in files:
                 raise ValueError(f'Missing patch asset {ext}')
     previous = {destination/n for n in xml if (destination/n).is_file()}
-    for path in destination.glob('ACCF_Trainer*.xml'):
+    for path in destination.iterdir():
+        if not path.is_file() or not is_trainer_xml(path.name):
+            continue
         try:
             root = ET.parse(path).getroot()
             sections = root.findall('./options/section')

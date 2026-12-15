@@ -559,6 +559,9 @@ static void itemlist(void) {
 /* Common ranked item picker. A category of zero accepts all canonical pocket items;
  * 256 is the five native fruits. The ground-only field IDs are appended by town.h. */
 static int item_category_ok(int category, u16 id, u8 *bit) {
+    if (category == 257) {
+        int kind=B(bit,0x166); return kind==4 || kind==7 || kind==8 || kind==11;
+    }
     if (category == 256) {
         return id >= 0x9000 && id <= 0x9010;
     }
@@ -1590,6 +1593,8 @@ void trainer_draw(void) {
                  : keyboard_mode == 12 ? "SOUND ID (HEX)"
                  : keyboard_mode == 13 ? "EDIT FLOAT"
                  : keyboard_mode == 14 ? "VILLAGER NAME OR HEX NPC ID"
+                 : keyboard_mode == 15 ? "NICKNAME (8 CHARACTERS / EMPTY = RESET)"
+                 : keyboard_mode == 16 ? "GREETING (16 CHARACTERS / EMPTY = RESET)"
                                        : "TRAINER COMMAND",
                  -260, 160, 0xffffffff);
             quad(-263, 143, 526, 36, 0xd3e7f8ff);

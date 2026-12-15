@@ -34,7 +34,7 @@ Browse room IDs and warp to locations around town, player houses and other scene
 
 ### Town, shops and museum
 
-Edit acres, terrain, ground items, native fruit, town name, residents, town flags and shop stock. Change Nook's store stage, edit the catalog, open native catalog ordering, and access hair, shoe and fortune editors. The museum editor tracks fossil, fish, insect and painting donations. The nightly town editor can replace a resident using the loaded native villager database (210 vanilla or 454 Deluxe villagers), retain their house location, and initialize a fresh resident record. Delete, named multi-snapshot SD backups, a restore-file picker, and resident location, sleep, sickness and moving-out properties are also available in the resident actions menu. See [villager replacement and safety limits](docs/TOWN_EDITOR.md#villager-replacement-11-nightly).
+Edit acres, terrain, ground items, native fruit, town name, residents, town flags and shop stock. Change Nook's store stage, edit the catalog. The museum editor tracks fossil, fish, insect and painting donations. The nightly town editor can replace a resident using the loaded native villager database (210 vanilla or 454 Deluxe villagers), retain their house location, and initialize a fresh resident record. The resident slot opens with Properties, Teleport to Villager, Teleport to House, friendship/items, the actions menu (delete, named SD backups, and restore picker), and Teleport Villager to Me. The roster list offers Teleport All Villagers to Me. Properties includes editable Moving In and the native Normal/Happy/Angry/Sad mood selector with adjustable duration, native lost-key, flea and quest controls, and per-player nickname/greeting editing. Empty slots support spawning, duplicate villagers are allowed, cross-town restores use native house placement when necessary, and friendship edits create missing native memory records. Indoor/sleeping villager summon uses native actor handling within the stock actor pool. See [villager replacement and safety limits](docs/TOWN_EDITOR.md#villager-replacement-11-nightly).
 
 ![Museum donations editor showing fossil, fish, insect and painting totals](resources/museum-donations.png)
 
@@ -52,11 +52,11 @@ Browse the game's music and sound-effect library by name, native label or hexade
 
 ### Memory editor and developer tools
 
-The built-in memory editor displays live RAM in hexadecimal using big-endian values. It supports typed reads and edits. The Tools menu includes a command console, movement and teleport tools, fish and insect editors, world and scene reloading, and native menu access. The main menu also provides game reset and access to Nintendo's original Wii HOME menu.
+The built-in memory editor displays live RAM in hexadecimal using big-endian values. It supports typed reads and edits. The Tools menu includes a command console, movement and teleport tools, fish and insect editors, and world and scene reloading. The main menu also provides game reset and access to Nintendo's original Wii HOME menu.
 
-| Live RAM editor | Tools and native menus |
+| Live RAM editor | Tools |
 | :---: | :---: |
-| <img src="resources/memory-editor.png" alt="Live RAM editor" width="420"> | <img src="resources/developer-tools.png" alt="Tools and native menus" width="420"> |
+| <img src="resources/memory-editor.png" alt="Live RAM editor" width="420"> | <img src="resources/developer-tools.png" alt="Tools" width="420"> |
 
 ### Input
 
@@ -64,10 +64,9 @@ Use the Wii Remote pointer or D-pad to navigate. The trainer includes on-screen 
 
 ## Current limitations
 
-- Some native menus require an NPC or specific scene context and cannot be opened directly.
+- The native menu launcher is disabled in this build. Normal in-game services and the trainer catalog editor remain available.
 - Noclip does not bypass actor-contact collision or ground-height handling.
 - Fish and insects remain subject to native habitat and resource limits.
-- Full Theater and Katrina service sequences are not implemented.
 - Menu text is English; non-ASCII item names may display as question marks in the current renderer.
 
 The screenshots show the trainer interface; they do not establish that every feature or regional build works in gameplay.
@@ -105,7 +104,9 @@ Download the appropriate regional ZIP (or the multi-region ZIP) from the [Releas
 
 Physical Wii gameplay is untested.
 
-Do not independently enable another mod that injects code at the same addresses. The optional legacy merger is for supported US Rev 0 packages only.
+Remove old standalone trainer XMLs before manually installing an update, or use `install.py` to back up and replace them. Trainer XMLs use short names such as `TRE00.xml`; their assets use revision-specific short directories and a per-build ID.
+
+Do not independently enable another mod that injects code at the same addresses (including Outdoor Furniture). Two patches that append to the same original DOL offset or replace the same arena initialization branch can mix incompatible code. Cold-boot with only this trainer enabled; do not load savestates made with a different patch set. The optional legacy merger is for supported US Rev 0 packages only.
 
 ## Controls
 
@@ -120,7 +121,7 @@ Do not independently enable another mod that injects code at the same addresses.
 
 Choose a resident before editing their saved record. To open Nintendo's original HOME menu, select **Wii HOME Menu** on the main page.
 
-The game remains paused while the trainer owns the HOME pause. Native menus and dialogue keep their movement and HUD restrictions. The trainer does not use in-game chat for input. Use Tools > Console and `help` for the available commands. Audio search accepts either a native label, readable alias or hex ID; Down from the last result continues to the next page's first result. Music intentionally left playing is retained when closing the trainer; Restore Normal Music releases the override.
+The game remains paused while the trainer owns the HOME pause. Normal dialogue keeps its movement and HUD restrictions. The trainer does not use in-game chat for input. Use Tools > Console and `help` for the available commands. Audio search accepts either a native label, readable alias or hex ID; Down from the last result continues to the next page's first result. Music intentionally left playing is retained when closing the trainer; Restore Normal Music releases the override.
 
 ## Build from Source
 

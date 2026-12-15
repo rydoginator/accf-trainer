@@ -10,6 +10,7 @@ from build import build, bundle, find_tool, selector
 from install import install
 from native_seeds import HOOKS
 from profiles import REGIONS, load, validate
+from package_paths import xml_name, asset_root
 
 
 class RegionalProfiles(unittest.TestCase):
@@ -47,7 +48,7 @@ class RegionalProfiles(unittest.TestCase):
     def test_xml_bundle_installation(self):
         import shutil
         tools = dict(clang=find_tool("clang"), ld=find_tool("ld.lld"),
-                     objcopy=find_tool("llvm-objcopy"), readelf=find_tool("llvm-readelf"))
+                     objcopy=find_tool("llvm-objcopy"), readelf=shutil.which("llvm-readelf") or find_tool("readelf"))
         if not all(shutil.which(tool) for tool in tools.values()):
             self.skipTest("PowerPC LLVM tools unavailable")
         with tempfile.TemporaryDirectory() as folder:
@@ -67,6 +68,9 @@ class RegionalProfiles(unittest.TestCase):
                 patches = xml.findall("./patch/file")
                 self.assertEqual(len(patches),5 if "hooks" in profile else len(HOOKS)+5)
                 self.assertTrue(all((riiv/p.get("external")).is_file() for p in patches))
+                self.assertTrue(all(p.get("external").startswith(asset_root(region)+"/") for p in patches))
+                self.assertLessEqual(max(len("/riivolution/"+p.get("external")) for p in patches), 40)
+                self.assertEqual(next(riiv.glob("*.xml")).name, xml_name(region))
                 self.assertNotIn(args.build_id, xml.find("./options/section/option").get("name"))
             archive = bundle(outputs,args)
             with zipfile.ZipFile(archive) as package:
@@ -79,10 +83,14 @@ class RegionalProfiles(unittest.TestCase):
             install(archive,dest.parent,True)
             self.assertEqual(list(dest.iterdir()),[dest/"other.xml"])
             install(archive,dest.parent)
-            old = dest/"ACCF_Trainer_RUUE01.xml"
+            old = dest/xml_name("RUUE01")
             old_contents = old.read_bytes()
+            legacy = dest/"ACCF_Trainer_RUUE01.xml"
+            old.rename(legacy)
             install(outputs[0][0],dest)
             backups = list((dest/"trainer_backup").rglob("*.bak"))
             self.assertEqual([p.read_bytes() for p in backups],[old_contents])
             self.assertEqual((dest/"other.xml").read_text(),"unrelated")
-            self.assertTrue((dest/"ACCF_Trainer_RUUJ01_02.xml").is_file())
+            self.assertTrue((dest/xml_name("RUUJ01_02")).is_file())
+            self.assertTrue(old.is_file())
+            self.assertFalse(legacy.exists())

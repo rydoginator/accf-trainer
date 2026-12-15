@@ -42,9 +42,6 @@ enum {
     CATALOG_SECTIONS,
     CATALOG_SECTION,
     CATALOG_ITEMS,
-    SERVICE_HAIR,
-    SERVICE_SHOE,
-    SERVICE_FORTUNE,
     ANIMATIONS,
     FISH_LIST,
     FISH_EDIT,
@@ -53,7 +50,6 @@ enum {
     INSECT_EDIT,
     PLAYER_INVENTORY,
     PLAYER_CLOSET,
-    NATIVE_MENUS,
     SETTINGS,
     TOWN,
     TOWN_GRID_START,
@@ -67,7 +63,6 @@ enum {
     SHOP_STOCK,
     SHOP_SLOT,
     SHOP_TURNIPS,
-    SHOP_SERVICES,
     MUSEUM,
     MUSEUM_SECTION,
     MUSEUM_ITEMS,
@@ -82,7 +77,10 @@ enum {
     TOWN_REPLACE_CONFIRM,
     TOWN_VILLAGER_CONFIRM,
     TOWN_RESTORE_LIST,
-    TOWN_VILLAGER_PROPERTIES
+    TOWN_VILLAGER_PROPERTIES,
+    TOWN_RESIDENT_OVERVIEW,
+    TOWN_VILLAGER_MOOD,
+    TOWN_VILLAGER_APPOINTMENT
 };
 static int gui_open, screen, cursor, notice_back, keyboard_mode, keyboard_back, keyboard_row,
     warp_confirm = -1;
@@ -197,6 +195,8 @@ static int usb_pop(void) {
 static Calendar time_draft;
 static float pointer_x, pointer_y;
 static int pointer_valid, pointer_focus = 1;
+static int pointer_anchor_valid;
+static float pointer_anchor_x, pointer_anchor_y;
 static u32 memoff;
 static u32 raw_addr = 0x80004000, raw_pending_addr, raw_pending_value;
 static int raw_type = 2, raw_pending_type; /* U8, U16, U32, F32 */
@@ -566,8 +566,6 @@ static void key_cancel(void) {
 }
 static void open_town_name(void);
 static void open_catalog(int back);
-static void open_native_catalog(void);
-static void open_emotes(int back);
 static int storage_commit(int page, int row, u16 id);
 #include "town.h"
 #include "profile.h"
@@ -596,11 +594,17 @@ static const char *coordinate_label(void) {
     return k == 0 ? "X POSITION (FLOAT)" : k == 1 ? "Y POSITION (FLOAT)" : "Z POSITION (FLOAT)";
 }
 static void key_submit(u8 *a) {
-    if (!session->entry[0] && keyboard_mode != 11 && keyboard_mode != 14) {
+    if (!session->entry[0] && keyboard_mode != 11 && keyboard_mode != 14 && keyboard_mode != 15 && keyboard_mode != 16) {
         return;
     }
     int mode = keyboard_mode, back = keyboard_back;
     keyboard_mode = 0;
+    if (mode == 15 || mode == 16) {
+        set_screen(back); cursor=keyboard_row;
+        const char *error=vr_speech_submit(mode==16,session->entry);
+        if (error) extra_error(error);
+        return;
+    }
     if (mode == 14) {
         set_screen(back);
         vr_search(session->entry);
@@ -967,7 +971,7 @@ static void render_gui(u8 *a) {
         break;
     case PLAYER: {
         u8 *p = priv();
-        line(0, "PLAYER TARGET: ");
+        line(0, "");
         if (p) {
             player_name(0, p);
         } else {
@@ -1847,14 +1851,16 @@ static void gui_input(u8 *a, u32 trig) {
         return;
     }
     if (trig & UP) {
-        cursor = max(0, cursor - 1);
+        if (!villager_scroll(-1)) cursor = max(0, cursor - 1);
         warp_confirm = -1;
     }
     if (trig & DOWN) {
-        if (screen == AUDIO_BROWSE && audio_count && cursor == count() - 1) {
-            audio_page(1);
-        } else {
-            cursor = min(count() - 1, cursor + 1);
+        if (!villager_scroll(1)) {
+            if (screen == AUDIO_BROWSE && audio_count && cursor == count() - 1) {
+                audio_page(1);
+            } else {
+                cursor = min(count() - 1, cursor + 1);
+            }
         }
         warp_confirm = -1;
     }
@@ -1935,7 +1941,7 @@ static int hit_row(void) {
 void trainer_pad(void) {
     FN(TR_beginPad__4mPadFv, void (*)(void))();
     audio_tick();
-    native_menu_tick();
+    player_preview_tick();
     if (!gui_open) {
         insect_tick();
     }
@@ -1987,8 +1993,6 @@ void trainer_pad(void) {
     u32 hold = W(pad, 0x14), trig = W(pad, 0x18), pressed = (hold & ~prev_hold) | trig;
     prev_hold = hold;
     if (gui_open) {
-        float ox = pointer_x, oy = pointer_y;
-        int ov = pointer_valid;
         float x = F(pad, 0x34), y = F(pad, 0x38);
         pointer_valid = (signed char)B(pad, 0x72) > 0 && x >= -1.2f && x <= 1.2f && y >= -1.2f && y <= 1.2f;
         pointer_x = x * 304.f;
@@ -2005,12 +2009,22 @@ void trainer_pad(void) {
             }
         } else {
             int h = hit_row();
-            int moved = !ov || pointer_x - ox > 6.f || ox - pointer_x > 6.f || pointer_y - oy > 6.f ||
-                        oy - pointer_y > 6.f;
-            if (pressed & (UP | DOWN | LEFT | RIGHT | PLUS | MINUS)) {
+            /* Keep D-pad selection until deliberate IR movement, not jitter. */
+            if ((hold | pressed) & (UP | DOWN | LEFT | RIGHT | PLUS | MINUS)) {
                 pointer_focus = 0;
-            } else if (moved && pointer_valid && !(pressed & A_BTN)) {
-                pointer_focus = 1;
+                pointer_anchor_valid = pointer_valid;
+                pointer_anchor_x = pointer_x;
+                pointer_anchor_y = pointer_y;
+            } else if (!pointer_focus) {
+                if (!pointer_valid) pointer_anchor_valid = 0;
+                else if (!pointer_anchor_valid) {
+                    pointer_anchor_valid = 1;
+                    pointer_anchor_x = pointer_x;
+                    pointer_anchor_y = pointer_y;
+                } else if (!(pressed & A_BTN) &&
+                           vr_pointer_reclaim(pointer_x - pointer_anchor_x, pointer_y - pointer_anchor_y)) {
+                    pointer_focus = 1;
+                }
             }
             if (h >= 0 && pointer_focus) {
                 cursor = h;
@@ -2074,9 +2088,6 @@ int trainer_home(u8 *hm) {
     if (!hit) {
         return 0;
     }
-    if ( native_menu_active) {
-        return 0;
-    }
     if (gui_open) {
         close_session();
         return 0;
@@ -2098,11 +2109,6 @@ int trainer_home(u8 *hm) {
     set_screen(MAIN);
     if (!loading() && !saving() && !choose_target()) {
         player_picker(MAIN);
-    }
-    if (native_menu_feedback) {
-        status(native_menu_feedback);
-        native_menu_feedback = 0;
-        notice(MAIN);
     }
     render_gui(active_player());
     memcpy(session->display, lines, sizeof(lines));
