@@ -1,6 +1,5 @@
 /* Extra debugging pages. All changes use the current local world. */
 static int animation_target, animation_id, player_action_id, cat_section, cat_page;
-static int shoe_color, shoe_type = 1, hair_style, hair_color, fortune_kind;
 static int bookmark_slot, bookmark_page;
 static struct {
     u32 valid, room;
@@ -13,12 +12,12 @@ static u32 fish_ptr, fish_manager_id;
 static Vec fish_draft;
 static int ext_input_row;
 static int emote_back = PLAYER_ADV;
-static int catalog_back = SHOP_SERVICES;
+static int catalog_back = NOOK_MENU;
 static int movement_back = PLAYER;
 static int bookmark_back = MOVEMENT;
 /* OSLink updates the module queue and section table on scene changes. Resolve
  * the loaded section for each operation before following native callbacks. */
-static u32 trainer_rel_section(u32 id, u32 section, u32 minimum_size, int executable) {
+static u32 trainer_rel_section_info(u32 id, u32 section, u32 minimum_size, int executable, u32 *size_out) {
     u8 *module = *(u8 **)0x800030c8;
     for (int count = 0; count < 128 && ptr(module, 0x18); ++count, module = (u8 *)W(module, 4)) {
         if (W(module, 0) != id) {
@@ -29,13 +28,22 @@ static u32 trainer_rel_section(u32 id, u32 section, u32 minimum_size, int execut
             return 0;
         }
         u32 address = table[section * 2], size = table[section * 2 + 1];
-        if ((executable && (!(address & 1) || size != minimum_size)) || size < minimum_size) {
+        if ((executable && !(address & 1)) || size < minimum_size) {
             return 0;
         }
         address &= ~3u;
-        return ptr((void *)address, size) ? address : 0;
+        if (!ptr((void *)address, size)) {
+            return 0;
+        }
+        *size_out = size;
+        return address;
     }
     return 0;
+}
+static u32 trainer_rel_section(u32 id, u32 section, u32 minimum_size, int executable) {
+    u32 size;
+    u32 address = trainer_rel_section_info(id, section, minimum_size, executable, &size);
+    return address && (!executable || size == minimum_size) ? address : 0;
 }
 #include "insects.h"
 static const char *cat_labels[] = {
@@ -149,22 +157,11 @@ static void open_town_name(void) {
     profile_row = 6;
     keyboard(8);
 }
-/* Menu ID 0x3a maps to profile 0xd3 in native menu table. The native
- * manager owns the REL and GUI lifecycle. Nook dialogue normally consumes
- * the selected item afterwards; this direct opener does not simulate a sale. */
-static int current_saved(void);
 #include "native_tools.h"
-static void open_native_catalog(void) {
-    open_native_menu(0x3a);
-}
 static void open_catalog(int back) {
     catalog_back = back;
     cat_prepare();
     set_screen(CATALOG);
-}
-static void open_emotes(int back) {
-    emote_back = back;
-    set_screen(EMOTES);
 }
 static int bookmark_spawn_ok(u32 r) {
     u8 *d = FN(TR_getSceneData__FUc, u8 * (*)(u8))(r);
@@ -182,10 +179,6 @@ static int bookmark_spawn_ok(u32 r) {
         }
     }
     return 0;
-}
-static int current_saved(void) {
-    u8 *p = priv();
-    return p && p == FN(TR_getCurrentPlayer__12dPlayerMgr_cFv, u8 * (*)(void))();
 }
 static u8 *fish_manager(void) {
     if (scene() != 0 || loading() || saving() || !local_session()) {
@@ -294,7 +287,9 @@ static int fish_page;
 static int extended_count(void) {
     switch (screen) {
     case TOOLS:
-        return 7;
+        return 6;
+    case SETTINGS:
+        return 3;
     case ABOUT:
         return 1;
     case BOOKMARKS:
@@ -306,8 +301,6 @@ static int extended_count(void) {
     case PLAYER_INVENTORY:
     case PLAYER_CLOSET:
         return storage_count();
-    case NATIVE_MENUS:
-        return min(7, 122 - native_menu_page * 7);
     case MOVEMENT:
         return 7;
     case INSECT_LIST:
@@ -324,12 +317,6 @@ static int extended_count(void) {
         return 3;
     case CATALOG_ITEMS:
         return max(1, min(7, cat_count(cat_section, 0) - cat_page * 7));
-    case SERVICE_HAIR:
-        return 3;
-    case SERVICE_SHOE:
-        return 3;
-    case SERVICE_FORTUNE:
-        return 2;
     case ANIMATIONS:
         return animation_target ? 3 : 4;
     case FISH_LIST:
@@ -350,8 +337,19 @@ static void extended_render(void) {
         line(3, "FISH EDITOR");
         line(4, "INSECT EDITOR");
         line(5, "RELOAD WORLD / CURRENT SCENE");
-        line(6, "NATIVE MENUS");
-        line(7, "ABOUT / CONTROLS");
+        line(6, "SETTINGS / ABOUT");
+        break;
+    case SETTINGS:
+        line(0, "TRAINER SETTINGS");
+        line(1, "BYPASS ROVER: ");
+        add(1, bypass_rover ? "ON" : "OFF");
+        line(2, "SKIP 6 AM SEQUENCE: ");
+        add(2, skip_6am_sequence ? "ON" : "OFF");
+        line(3, "ABOUT / CONTROLS");
+        line(6, settings_dirty ? "SETTINGS: SAVING..." : settings_destination < 0 ? "SETTINGS: SAVE FAILED" :
+                settings_destination == 1 ? "SETTINGS: SD CARD" : settings_destination == 2 ? "SETTINGS: SAVE DIRECTORY" : "SETTINGS: NOT LOADED");
+        line(7, skip_6am_sequence && !day_patch_active ? "6 AM PATCH NOT ACTIVE" : "Daily town updates still run normally.");
+        line(8, "A TOGGLE / SELECT   B BACK");
         break;
     case ABOUT:
         line(0, "ACCF TRAINER v" TRAINER_VERSION " - " TRAINER_REGION "");
@@ -403,21 +401,6 @@ static void extended_render(void) {
     case PLAYER_INVENTORY:
     case PLAYER_CLOSET:
         storage_render();
-        break;
-    case NATIVE_MENUS:
-        line(0, "NATIVE MENUS / PAGE ");
-        dec(0, native_menu_page + 1);
-        for (int i = 0; i < extended_count(); i++) {
-            int n = native_menu_page * 7 + i;
-            line(i + 1, "0x");
-            hex(i + 1, n, 2);
-            add(i + 1, " ");
-            add(i + 1, native_menu_title(n));
-            if (!native_menu_allowed(n)) {
-                add(i + 1, " [CONTEXT]");
-            }
-        }
-        line(8, "A OPEN SUPPORTED MENU   LEFT/RIGHT PAGE");
         break;
     case MOVEMENT:
         line(0, "MOVEMENT / LOCAL PLAYER");
@@ -520,36 +503,6 @@ static void extended_render(void) {
         }
         line(8, "A TOGGLE CATALOG ENTRY   LEFT/RIGHT PAGE");
         break;
-    case SERVICE_HAIR:
-        line(0, "SHAMPOODLE / NATIVE HAIR CHANGE");
-        line(1, "HAIR STYLE < ");
-        dec(1, hair_style);
-        add(1, " >");
-        line(2, "HAIR COLOR < ");
-        dec(2, hair_color);
-        add(2, " >");
-        line(3, "APPLY HAIR CHANGE TO LIVE PLAYER");
-        line(8, "LEFT/RIGHT SELECT  A APPLY  NO SHOP FEE");
-        break;
-    case SERVICE_SHOE:
-        line(0, "KICKS / NATIVE SHOE CHANGE");
-        line(1, "SHOE COLOR < ");
-        dec(1, shoe_color);
-        add(1, " >");
-        line(2, "SHOE TYPE < ");
-        dec(2, shoe_type);
-        add(2, " >");
-        line(3, "APPLY DURING NATIVE KICKS SERVICE");
-        line(8, "NATIVE KICKS SERVICE MUST BE ACTIVE");
-        break;
-    case SERVICE_FORTUNE:
-        line(0, "KATRINA / DAILY FORTUNE");
-        line(1, "FORTUNE < ");
-        add(1, (const char *[]){"NONE", "LOVE", "FRIENDSHIP", "MONEY", "ITEM"}[fortune_kind]);
-        add(1, " >");
-        line(2, "APPLY SAVED FORTUNE");
-        line(8, "DAILY EFFECT ONLY - NOT A SERVICE CUTSCENE");
-        break;
     case ANIMATIONS: {
         u8 *t = animation_target ? selected() : a;
         line(0, t ? actor_name(H(t, 8)) : "NO LIVE ACTOR");
@@ -607,9 +560,11 @@ static int extended_back(void) {
         set_screen(MAIN);
         return 1;
     case ABOUT:
+        set_screen(SETTINGS);
+        return 1;
+    case SETTINGS:
     case FISH_LIST:
     case INSECT_LIST:
-    case NATIVE_MENUS:
         set_screen(TOOLS);
         return 1;
     case BOOKMARKS:
@@ -646,11 +601,6 @@ static int extended_back(void) {
     case CATALOG_ITEMS:
         set_screen(CATALOG_SECTION);
         return 1;
-    case SERVICE_HAIR:
-    case SERVICE_SHOE:
-    case SERVICE_FORTUNE:
-        set_screen(SHOP_SERVICES);
-        return 1;
     case ANIMATIONS:
         set_screen(animation_target ? DETAIL : PLAYER_ADV);
         return 1;
@@ -667,10 +617,6 @@ static int extended_adjust(int d, int big) {
     case PLAYER_INVENTORY:
     case PLAYER_CLOSET:
         storage_page = max(0, min((storage_limit() - 1) / 7, storage_page + d));
-        cursor = 0;
-        return 1;
-    case NATIVE_MENUS:
-        native_menu_page = max(0, min(17, native_menu_page + d));
         cursor = 0;
         return 1;
     case BOOKMARKS:
@@ -716,23 +662,6 @@ static int extended_adjust(int d, int big) {
     case CATALOG_ITEMS:
         cat_page = max(0, min(max(0, (cat_count(cat_section, 0) - 1) / 7), cat_page + d));
         cursor = 0;
-        return 1;
-    case SERVICE_HAIR:
-        if (cursor == 0) {
-            hair_style = (hair_style + d + 26) % 26;
-        } else if (cursor == 1) {
-            hair_color = (hair_color + d + 8) % 8;
-        }
-        return 1;
-    case SERVICE_SHOE:
-        if (cursor == 0) {
-            shoe_color = (shoe_color + d + 12) % 12;
-        } else if (cursor == 1) {
-            shoe_type = (shoe_type + d + 4) % 4;
-        }
-        return 1;
-    case SERVICE_FORTUNE:
-        fortune_kind = (fortune_kind + d + 5) % 5;
         return 1;
     case ANIMATIONS:
         if (cursor == 0) {
@@ -841,16 +770,23 @@ static void extended_activate(u8 *a) {
             }
             return;
         case 5:
-            native_menu_page = 0;
-            set_screen(NATIVE_MENUS);
-            return;
-        case 6:
-            set_screen(ABOUT);
+            set_screen(SETTINGS);
             return;
         }
         break;
+    case SETTINGS:
+        if (cursor == 0) {
+            bypass_rover = !bypass_rover;
+            settings_dirty = 1;
+        } else if (cursor == 1) {
+            skip_6am_sequence = !skip_6am_sequence;
+            settings_dirty = 1;
+        } else if (cursor == 2) {
+            set_screen(ABOUT);
+        }
+        break;
     case ABOUT:
-        set_screen(TOOLS);
+        set_screen(SETTINGS);
         break;
     case BOOKMARKS:
         bookmark_slot = bookmark_page * 7 + cursor;
@@ -916,9 +852,6 @@ static void extended_activate(u8 *a) {
     case PLAYER_INVENTORY:
     case PLAYER_CLOSET:
         edit_item_keyboard(screen, cursor);
-        break;
-    case NATIVE_MENUS:
-        open_native_menu(native_menu_page * 7 + cursor);
         break;
     case MOVEMENT:
         if (cursor <= 3) {
@@ -1014,41 +947,6 @@ static void extended_activate(u8 *a) {
         }
         break;
     }
-    case SERVICE_HAIR:
-        if (cursor < 2) {
-            extended_adjust(1, 0);
-            break;
-        }
-        if (!warp_safe(a) || !current_saved()) {
-            extended_error("SELECT ACTIVE RESIDENT / LEAVE DIALOGUE");
-            break;
-        }
-        close_session();
-        FN(TR_fn_800FDD8C, int (*)(u32, u32))(hair_style, hair_color);
-        break;
-    case SERVICE_SHOE:
-        if (cursor < 2) {
-            extended_adjust(1, 0);
-            break;
-        }
-        if (!safe(a) || !current_saved() || W(a, 0x222c) != 0xa7) {
-            extended_error("KICKS SHOE SERVICE NOT ACTIVE");
-            break;
-        }
-        if (FN(TR_fn_80100714, int (*)(u8, u8))(shoe_color, shoe_type)) {
-            close_session();
-            FN(TR_fn_801012FC, int (*)(void))();
-        } else {
-            extended_error("NATIVE SHOE CHANGE REFUSED");
-        }
-        break;
-    case SERVICE_FORTUNE:
-        if (cursor == 0) {
-            extended_adjust(1, 0);
-        } else if (p) {
-            B(p, 0x83f9) = fortune_kind;
-        }
-        break;
     case ANIMATIONS:
         if (cursor == 0) {
             extended_adjust(1, 0);

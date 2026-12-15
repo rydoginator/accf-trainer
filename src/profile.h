@@ -1,7 +1,12 @@
 /* Local save identity edits. Exact existing identity matches only; no external saves. */
 static int profile_row;
 static const u16 profile_offsets[] = {0x83ea, 0x83eb, 0x83ec, 0x83f8};
-static const int profile_max[] = {8, 25, 7, 15};
+/* Native IDs, independent of the resident's gender:
+ * dAcNpcSpPlayerCreate_c::talk_c::setPlayerLook: face 0..7 / 8..15.
+ * dAcPlayer_c::getHairNo: hair 0..12 / 13..25 (including bedhead).
+ * getFaceNo adds 0x10 for bee stings; those are not base face IDs.
+ * getSkinColorNo / updateTan: hair color 0..7, saved tan 0..15. */
+static const int profile_max[] = {15, 25, 7, 15};
 static const char *profile_names[] = {"FACE", "HAIR STYLE", "HAIR COLOR", "TAN"};
 static int bytes_eq(const u8 *a, const u8 *b, int n) {
     for (int i = 0; i < n; i++) {
@@ -40,10 +45,21 @@ static void profile_render(void) {
     for (int i = 0; i < 4; i++) {
         line(i + 1, profile_names[i]);
         add(i + 1, " < ");
-        dec(i + 1, B(p, profile_offsets[i]));
+        int value = B(p, profile_offsets[i]);
+        dec(i + 1, value);
         add(i + 1, " / ");
         dec(i + 1, profile_max[i]);
         add(i + 1, " >");
+        if (value > profile_max[i]) {
+            add(i + 1, " INVALID");
+        } else if (i == 0) {
+            add(i + 1, value < 8 ? " BOY" : " GIRL");
+        } else if (i == 1) {
+            add(i + 1, value < 13 ? " BOY" : " GIRL");
+            if (value == 12 || value == 25) {
+                add(i + 1, " BEDHEAD");
+            }
+        }
     }
     line(5, "GENDER ");
     add(5, B(p, 0x7eec) == 0 ? "MALE" : B(p, 0x7eec) == 1 ? "FEMALE" : "OTHER");
@@ -126,11 +142,11 @@ static int profile_gender(int female) {
     profile_row = 4;
     return profile_submit(female ? "1" : "0");
 }
-/* Wrap at the ends of each appearance field's existing supported range.
+/* Cycle the full native range, regardless of gender.
  * Recover from an out-of-range saved value without indexing any tables. */
 static int profile_step(int row, int direction) {
     u8 *p = priv();
-    if (!p || row < 0 || row >= 4) {
+    if (!p || row < 0 || row >= 4 || direction == 0) {
         return 0;
     }
     int limit = profile_max[row], value = B(p, profile_offsets[row]);

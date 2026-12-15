@@ -1,23 +1,23 @@
 # Native menu IDs (RUUE01 Rev 0)
 
-All 122 entries from the DOL menu-to-profile table at `0x804FAA10`. Multiple IDs can map to the same REL but have different modes. Only entries marked Open are enabled in the trainer; others need caller-owned context, result handling or additional initialization. Module names are exact; the friendly descriptions are inferred from module usage.
+All 122 entries from the DOL menu-to-profile table at `0x804FAA10`. Multiple IDs can map to the same REL but have different modes. The trainer no longer launches these menus. This table is retained for reference only. Module names are exact; the friendly descriptions are inferred from module usage.
 
-| ID | Actor profile | REL module | Trainer |
+| ID | Actor profile | REL module | Reference |
 |---|---|---|---|
-| `0x00` | `0x0B6` | `d_menu_item00` | Open: POCKETS |
+| `0x00` | `0x0B6` | `d_menu_item00` | Former launcher: POCKETS |
 | `0x01` | `0x0B6` | `d_menu_item00` | Documented only |
 | `0x02` | `0x0BD` | `d_menu_friend` | Documented only |
-| `0x03` | `0x0C6` | `d_menu_insc` | Open: ENCYCLOPEDIA |
+| `0x03` | `0x0C6` | `d_menu_insc` | Former launcher: ENCYCLOPEDIA |
 | `0x04` | `0x0C6` | `d_menu_insc` | Documented only |
 | `0x05` | `0x0C7` | `d_menu_chat` | Documented only |
-| `0x06` | `0x0CD` | `d_menu_map00` | Open: TOWN MAP |
+| `0x06` | `0x0CD` | `d_menu_map00` | Former launcher: TOWN MAP |
 | `0x07` | `0x0CA` | `d_menu_paper` | Documented only |
 | `0x08` | `0x0CA` | `d_menu_paper` | Documented only |
 | `0x09` | `0x0CA` | `d_menu_paper` | Documented only |
 | `0x0A` | `0x0CA` | `d_menu_paper` | Documented only |
 | `0x0B` | `0x0E6` | `d_menu_debug00` | Documented only |
 | `0x0C` | `0x0CB` | `d_menu_keytest` | Documented only |
-| `0x0D` | `0x0C8` | `d_menu_desi00` | Open: DESIGNS |
+| `0x0D` | `0x0C8` | `d_menu_desi00` | Former launcher: DESIGNS |
 | `0x0E` | `0x0C8` | `d_menu_desi00` | Documented only |
 | `0x0F` | `0x0C9` | `d_menu_edit` | Documented only |
 | `0x10` | `0x0C9` | `d_menu_edit` | Documented only |
@@ -62,7 +62,7 @@ All 122 entries from the DOL menu-to-profile table at `0x804FAA10`. Multiple IDs
 | `0x37` | `0x0D0` | `d_menu_map03` | Documented only |
 | `0x38` | `0x0D1` | `d_menu_photo` | Documented only |
 | `0x39` | `0x0D2` | `d_menu_photo01` | Documented only |
-| `0x3A` | `0x0D3` | `d_menu_catalog` | Open: NOOK CATALOG |
+| `0x3A` | `0x0D3` | `d_menu_catalog` | Native Nook interaction (select Catalog in dialogue) |
 | `0x3B` | `0x0D4` | `d_menu_number00` | Documented only |
 | `0x3C` | `0x0D5` | `d_menu_museum` | Documented only |
 | `0x3D` | `0x0D6` | `d_menu_time00` | Documented only |
@@ -98,7 +98,7 @@ All 122 entries from the DOL menu-to-profile table at `0x804FAA10`. Multiple IDs
 | `0x5B` | `0x0C5` | `d_menu_friend08` | Documented only |
 | `0x5C` | `0x0C5` | `d_menu_friend08` | Documented only |
 | `0x5D` | `0x0DF` | `d_menu_music` | Documented only |
-| `0x5E` | `0x0BA` | `d_menu_item04` | Open: CLOSET |
+| `0x5E` | `0x0BA` | `d_menu_item04` | Former launcher: CLOSET |
 | `0x5F` | `0x0BB` | `d_menu_item05` | Documented only |
 | `0x60` | `0x0BB` | `d_menu_item05` | Documented only |
 | `0x61` | `0x0E0` | `d_menu_post00` | Documented only |

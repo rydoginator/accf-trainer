@@ -7,6 +7,10 @@
 #define AUDIO_ARCH (AUDIO_MGR + 0x2c)
 #define AUDIO_QUEUE ((u8 *)TR_BGM_REQUEST_QUEUE)
 #define AUDIO_PRIO 5
+#define AUDIO_TITLE_PRIO 1
+#define AUDIO_TITLE_SCENE 0x38u
+/* Keep the selected priority until native removal finishes, even on scene change. */
+static int audio_music_prio = AUDIO_PRIO;
 static int audio_music, audio_count;
 static u16 audio_ids[5];
 static char audio_query[34];
@@ -554,14 +558,14 @@ static int audio_page(int d) {
     return 1;
 }
 static u8 *audio_find_music(void) {
-    return FN(TR_findPrio__Q24dBgm7Queue_cFi, u8 * (*)(void *, int))(AUDIO_QUEUE, AUDIO_PRIO);
+    return FN(TR_findPrio__Q24dBgm7Queue_cFi, u8 * (*)(void *, int))(AUDIO_QUEUE, audio_music_prio);
 }
 static int audio_owns(void) {
     if (!audio_request || !audio_ready()) {
         return 0;
     }
     u8 *q = audio_find_music();
-    return q == audio_request && ptr(q, 0x18) && W(q, 0) == AUDIO_PRIO && W(q, 4) == audio_music_id &&
+    return q == audio_request && ptr(q, 0x18) && W(q, 0) == (u32)audio_music_prio && W(q, 4) == audio_music_id &&
            !B(q, 0x14);
 }
 static void audio_cancel_pending(void) {
@@ -813,6 +817,7 @@ static void audio_tick(void) {
     }
     /* Native removeDeleted runs on the sound update. Wait for that update
      * instead of reusing an occupied priority slot. */
+    audio_music_prio = room == AUDIO_TITLE_SCENE ? AUDIO_TITLE_PRIO : AUDIO_PRIO;
     u8 *q = audio_find_music();
     if (q) {
         if (!B(q, 0x14)) {
@@ -822,7 +827,7 @@ static void audio_tick(void) {
         return;
     }
     FN(TR_play__Q24dBgm5Mgr_cFiUliUc, void (*)(void *, int, u32, int, u8))((void *)TR_l_mgr__4dBgm,
-                                                                           AUDIO_PRIO, id, 0, 0);
+                                                                           audio_music_prio, id, 0, 0);
     q = audio_find_music();
     audio_cancel_pending();
     if (q && W(q, 4) == id && !B(q, 0x14)) {

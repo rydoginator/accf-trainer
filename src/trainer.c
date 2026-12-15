@@ -110,9 +110,14 @@ static int slot_available(int i) {
 static int ready(u8 *a) {
     return ptr(a, 0xa0) && B(a, 0xa) == 1 && !B(a, 0xb) && B(a, 0xe) == 2;
 }
-/* Existing-resident boot: reproduce Rover's slot assignment at REL .text+0x3a4c,
- * saved option application at +0x3a50 and house exit at +0x422c..0x4250.
- * Never run on the title screen, on new towns or over a live player actor. */
+static u8 *rover_actor(void) {
+    if (scene() != 0x3b) {
+        return 0;
+    }
+    u8 *r = FN(TR_searchBaseByProfName__10fManager_cFUsPC7fBase_c, u8 * (*)(u16, const void *))(0x57, 0);
+    return ready(r) && H(r, 8) == 0x57 && W(r, 4) == 0x8029 ? r : 0;
+}
+/* Start the bypass only in the loaded Rover scene for an existing town. */
 static int rover_gate(void) {
     if (scene() != 0x3b || !local_session() || loading() || saving()) {
         return 0;
@@ -121,8 +126,7 @@ static int rover_gate(void) {
     if (!ptr(b, 0x72cc0) || H(b, 4) != 0x5a) {
         return 0;
     }
-    u8 *r = FN(TR_searchBaseByProfName__10fManager_cFUsPC7fBase_c, u8 * (*)(u16, const void *))(0x57, 0);
-    if (!ready(r) || H(r, 8) != 0x57 || W(r, 4) != 0x8029) {
+    if (!rover_actor()) {
         return 0;
     }
     if (!ptr(FN(TR_getColBank__4dSTRFv, void *(*)(void))(), 4)) {
@@ -130,19 +134,11 @@ static int rover_gate(void) {
     }
     return FN(TR_isGood__11dSaveData_cFv, int (*)(void *))(b) != 0;
 }
-static int start_resident(int slot) {
-    if (!rover_gate()) {
-        return 0;
-    }
-    u8 *p = saved_slot(slot), *b = FN(TR_getRaw__11dSaveData_cFv, u8 * (*)(void))();
-    if (!p || !ptr(b, 0x72cc0) || FN(TR_getPlayer__12dPlayerMgr_cFi, u8 * (*)(int))(slot) != p) {
-        return 0;
-    }
+static int resident_home(void *c, u8 *b, u8 *p) {
     int home = FN(TR_findOwner__11dHomeList_cFP14dPrivateData_c, int (*)(void *, void *))(b + 0x6d5c0, p);
     if (home < 0 || home >= 4) {
-        return 0;
+        return -1;
     }
-    void *c = FN(TR_getSceneChange__Fv, void *(*)(void))();
     u8 dest = 0xff;
     Vec pos = {0, 0, 0};
     u32 type = 0;
@@ -152,24 +148,71 @@ static int start_resident(int slot) {
                   int (*)(void *, u32, u8 *, Vec *, u32 *, s16 *, int *, int *))(c, home, &dest, &pos,
                                                                                  &type, &angle, &bx, &bz);
     /* Reject missing or destroyed houses instead of spawning at fallback coords. */
-    if (kind != 2 || dest != 0 || type != 0xb) {
+    return kind == 2 && dest == 0 && type == 0xb ? home : -1;
+}
+
+#include "resident_load.h"
+#include "startup_settings.h"
+#include "day_transition.h"
+
+static int resident_handoff;
+
+static ResidentLoad resident_load;
+static int resident_load_slot, resident_previous_slot;
+
+static int start_resident(int slot) {
+    if (resident_load.process || resident_handoff || !rover_gate()) {
+        return 0;
+    }
+    u8 *p = saved_slot(slot), *b = FN(TR_getRaw__11dSaveData_cFv, u8 * (*)(void))();
+    if (!p || !ptr(b, 0x72cc0) || FN(TR_getPlayer__12dPlayerMgr_cFi, u8 * (*)(int))(slot) != p ||
+        resident_home(FN(TR_getSceneChange__Fv, void *(*)(void))(), b, p) < 0) {
+        return 0;
+    }
+    ResidentLoad load;
+    if (!resolve_resident_load(&load) || !hold_rover(rover_actor())) {
         return 0;
     }
     int previous = FN(TR_fn_80100330, int (*)(int))(0);
     FN(TR_fn_80100238, void (*)(int, int))(0, slot);
     if (FN(TR_getCurrentPlayer__12dPlayerMgr_cFv, u8 * (*)(void))() != p) {
         FN(TR_fn_80100238, void (*)(int, int))(0, previous);
-        return 0;
-    }
-    /* Same native exit used when Rover finishes an existing resident's dialogue. */
-    if (!FN(TR_requestExit__14dSceneChange_cFUlii, int (*)(void *, u32, int, int))(c, home, 0, 2)) {
-        FN(TR_fn_80100238, void (*)(int, int))(0, previous);
+        release_rover(rover_actor());
         return 0;
     }
     FN(TR_fn_8010DAC8, void (*)(void))();
+    load.reset(load.context);
+    resident_previous_slot = previous;
+    resident_load_slot = slot;
+    resident_load = load;
+    return 1;
+}
+
+static void resident_load_tick(void) {
+    if (scene() != 0x3b) {
+        resident_load.process = 0;
+        resident_handoff = 0;
+        release_rover(0);
+        return;
+    }
+    /* The load worker applies elapsed days while Rover's scene keeps the
+     * live day-change demo ineligible. Poll through finishLoad before leaving. */
+    if (!resident_load.process(resident_load.context, RESIDENT_LOAD_MODE)) {
+        return;
+    }
+    resident_load.process = 0;
+    int slot = resident_load_slot;
+    u8 *p = saved_slot(slot), *b = FN(TR_getRaw__11dSaveData_cFv, u8 * (*)(void))();
+    void *c = FN(TR_getSceneChange__Fv, void *(*)(void))();
+    int home = p && ptr(b, 0x72cc0) ? resident_home(c, b, p) : -1;
+    if (home < 0 || !FN(TR_requestExit__14dSceneChange_cFUlii, int (*)(void *, u32, int, int))(c, home, 0, 2)) {
+        FN(TR_fn_80100238, void (*)(int, int))(0, resident_previous_slot);
+        release_rover(rover_actor());
+        return;
+    }
+    resident_handoff = 1; /* Keep the cover/input lock through native fade-out. */
     target_slot = slot;
     memcpy(target_pid, p + TR_PLAYER_ID, sizeof(target_pid));
-    return 1;
 }
 
 /* The native Rover new-resident branch creates a temporary resident record
@@ -516,6 +559,9 @@ static void itemlist(void) {
 /* Common ranked item picker. A category of zero accepts all canonical pocket items;
  * 256 is the five native fruits. The ground-only field IDs are appended by town.h. */
 static int item_category_ok(int category, u16 id, u8 *bit) {
+    if (category == 257) {
+        int kind=B(bit,0x166); return kind==4 || kind==7 || kind==8 || kind==11;
+    }
     if (category == 256) {
         return id >= 0x9000 && id <= 0x9010;
     }
@@ -1310,7 +1356,7 @@ void trainer_player_bg(void *c, float radius, Vec *pos, const Vec *prev, const v
         native_player_bg(c, radius, pos, prev, angle, kind, flags, mode);
         return;
     }
-    if (c == a + 0x754 && pos == (Vec *)(a + 0x64) && prev == (Vec *)(a + 0x70) && flags == 0x97 &&
+    if (c == a + 0x754 && pos == (Vec *)(a + 0x64) && prev == (Vec *)(a + 0x70) && flags == 0x17 &&
         movement_scale != 1.f) {
         float x = prev->x + (pos->x - prev->x) * movement_scale,
               z = prev->z + (pos->z - prev->z) * movement_scale;
@@ -1486,14 +1532,17 @@ static void draw_pointer(void) {
     }
     quad(x + 6, y - 15, 6, 8, 0xffffffff);
 }
+#include "native_loading.h"
+
 void trainer_draw(void) {
-    if (!visible) {
+    int load_cover = resident_load.process || resident_handoff;
+    if (!visible && !load_cover) {
         return;
     }
     if (gui_open && !session) {
         return;
     }
-    if (!gui_open && !active_player()) {
+    if (!gui_open && !load_cover && !active_player()) {
         return;
     }
     FN(TR_setupProjection__3m2dFv, void (*)(void))();
@@ -1507,11 +1556,22 @@ void trainer_draw(void) {
     FN(TR_GXSetZMode, void (*)(int, int, int))(0, 7, 0);
     FN(TR_GXSetColorUpdate, void (*)(int))(1);
     FN(TR_GXSetAlphaUpdate, void (*)(int))(0);
+    if (load_cover && !gui_open) {
+        quad(-1000, 300, 2000, 600, 0x000000ff);
+        FN(TR_defaultSet__3m2dFv, void (*)(void))();
+        native_loading_draw();
+        FN(TR_defaultSet__3m2dFv, void (*)(void))();
+        return;
+    }
     if (gui_open) {
-        quad(-1000, 228, 2000, 456, 0x000000a8);
+        if (rover_picker_cover) {
+            quad(-1000, 300, 2000, 600, 0x000000ff);
+        } else {
+            quad(-1000, 228, 2000, 456, 0x000000a8);
+        }
         quad(-1000, 228, 2000, 56, 0x000000ef);
         quad(-1000, 172, 2000, 1, 0xa0a0a0ff);
-        text_scaled("ACCF Trainer 1.0.0", -278, 210, 0xffffffff, 2.2f);
+        text_scaled("ACCF Trainer " TRAINER_VERSION TRAINER_BUILD_SUFFIX, -278, 210, 0xffffffff, 2.2f);
         button(164, 212, 120, 34, hit_row() == -2);
         center("CLOSE", 164, 201, 120, 1.75f, 0x20334fff);
         if (screen == MAIN) {
@@ -1532,6 +1592,9 @@ void trainer_draw(void) {
                  : keyboard_mode == 11 ? "AUDIO LABEL SEARCH"
                  : keyboard_mode == 12 ? "SOUND ID (HEX)"
                  : keyboard_mode == 13 ? "EDIT FLOAT"
+                 : keyboard_mode == 14 ? "VILLAGER NAME OR HEX NPC ID"
+                 : keyboard_mode == 15 ? "NICKNAME (8 CHARACTERS / EMPTY = RESET)"
+                 : keyboard_mode == 16 ? "GREETING (16 CHARACTERS / EMPTY = RESET)"
                                        : "TRAINER COMMAND",
                  -260, 160, 0xffffffff);
             quad(-263, 143, 526, 36, 0xd3e7f8ff);
@@ -1591,7 +1654,8 @@ void trainer_draw(void) {
 }
 /* Replaces the native HBM draw call itself, after the game's normal draws. */
 void trainer_hbm_draw(void *hm) {
-    if (gui_open || visible) {
+    if (!resident_load.process && !resident_handoff) native_loading_reset();
+    if (gui_open || visible || resident_load.process || resident_handoff) {
         trainer_draw();
     } else {
         FN(TR_fn_8017DC8C, void (*)(void *))(hm);

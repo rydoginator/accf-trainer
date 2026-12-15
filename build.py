@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import hashlib
+import json
 import os
 import shutil
 import struct
@@ -18,7 +19,8 @@ from region import REGIONS, ROOT, header, branch, require, rel_bytes, REL_ENTRIE
 from signatures import Rel
 from native_seeds import HOOKS
 from trainer_version import project_version
-VERSION = project_version(ROOT)
+from package_paths import asset_root, xml_name, region_tag
+VERSION = os.environ.get("VERSION", "").strip() or project_version(ROOT)
 
 
 def U(b,o):
@@ -63,6 +65,40 @@ def bootstrap_header(profile):
     return "\n".join(lines + ["};", ""])
 
 
+def villager_bindings(region, profile):
+    # Optional native service: resolve its region-specific symbols from the
+    # generated map and verify the full routine at use time, never at boot.
+    config = json.loads((ROOT / "src/villager_native.json").read_text())[region]
+    data = config["functions"]
+    lines = [f"#define VR_NATIVE_PACK 0x{config['pack']:08x}u"]
+    for name, row in sorted((data | config.get("extra_functions", {})).items()):
+        start, count, _, _ = row
+        require(count > 0, f"{name}: invalid function size")
+        offset(profile, start)
+        offset(profile, start + 4 * (count - 1))
+        lines.append(f"#define VR_NATIVE_{name} 0x{start:08x}u")
+    lines.append("static const u32 vr_native_checks[][4] = {")
+    extra = {"CLEAR", "COMPACT", "REMOVE_HOUSE", "HOUSE_POS", "SET_HOUSE_POS", "PUSH_MOVED"}
+    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in data.items() if name not in extra)
+    lines.extend(["};", "static const u32 vr_action_checks[][4] = {"])
+    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in data.items() if name in extra)
+    lines.append("};")
+    for label, predicate in (("sd_directory", lambda name: name.startswith("SD_")),
+                             ("properties", lambda name: not name.startswith(("SD_", "MOOD_", "GATHER_", "EDIT_", "LOCK_", "QUEST_NICK", "QUEST_GREET", "QUEST_WISH_", "QUEST_MATCH", "QUEST_APPT_", "QUEST_HIDE_", "QUEST_OFFER_"))),
+                             ("mood", lambda name: name.startswith("MOOD_")),
+                             ("edit", lambda name: name.startswith("EDIT_")),
+                             ("gather", lambda name: name.startswith("GATHER_")),
+                             ("lock", lambda name: name.startswith("LOCK_")),
+                             ("quest", lambda name: name in ('QUEST_NICK', 'QUEST_GREET', 'QUEST_WISH_ITEM', 'QUEST_MATCH', 'QUEST_APPT_CAN', 'QUEST_APPT_START', 'QUEST_HIDE_CAN', 'QUEST_HIDE_ASK', 'QUEST_OFFER_SET', 'QUEST_OFFER_CLEAR', 'QUEST_WISH_SET'))):
+        lines.append(f"static const u32 vr_{label}_checks[][4] = {{")
+        lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for name, row in config["extra_functions"].items() if predicate(name))
+        lines.append("};")
+    lines.append("static const u32 vr_extra_branch_checks[][3] = {")
+    lines.extend("{" + ", ".join(f"0x{x:x}u" for x in row) + "}," for row in config["extra_branches"].values())
+    lines.append("};")
+    return "\n".join(lines) + "\n"
+
+
 def build(region, profile, args, dol=None):
     addresses = profile['addresses']
     sections = profile['sections']
@@ -81,9 +117,15 @@ def build(region, profile, args, dol=None):
         obj = t / 'trainer.o'
         elf = t / 'trainer.elf'
         raw = t / 'trainer.bin'
+        (t / "villager_bindings.h").write_text(villager_bindings(region, profile))
         if guarded:
             (t / "bootstrap_data.h").write_text(bootstrap_header(profile))
-        (t / 'native_addresses.h').write_text(header(addresses | profile['layout'], region, VERSION))
+        build_suffix = '' if args.public else ' local-' + args.build_id
+        # Write the build and version header for the trainer build.
+        (t / 'native_addresses.h').write_text(
+            header(addresses | profile['layout'], region, VERSION)
+            + f'#define TRAINER_BUILD_SUFFIX "{build_suffix}"\n'
+        )
         subprocess.run([args.clang, '--target=powerpc-unknown-none-eabi', '-mcpu=750', '-Os', '-ffreestanding', '-fno-builtin', '-fno-strict-aliasing', '-fno-pic', '-fno-pie', '-fno-stack-protector', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', *(['-DTRAINER_GUARDED_BOOT'] if guarded else []), '-Wall', '-Wextra', '-Werror', '-I', str(t), '-c', str(ROOT / 'src/trainer.c'), '-o', str(obj)], check=True)
         subprocess.run([args.ld, '-m', 'elf32ppc', f'--defsym=__trainer_base={payload_base}', '-T', str(ROOT / 'src/link.ld'), '-o', str(elf), str(obj)], check=True)
         subprocess.run([args.objcopy, '-O', 'binary', '--only-section=.payload', str(elf), str(raw)], check=True)
@@ -122,7 +164,7 @@ def build(region, profile, args, dol=None):
     label = f'ACCF_Trainer_v{VERSION}' + ('' if region == 'RUUE01' else '_' + region) + ('' if args.public else '-local-' + args.build_id)
     out = args.output / label
     riiv = out / 'riivolution'
-    dirname = f'accf_trainer_{region}/{args.build_id}'
+    dirname = f'{asset_root(region)}/{args.build_id}'
     assets = riiv / dirname
     # Never overwrite another mod directory. Only replace this build's own output.
     if out.exists():
@@ -133,10 +175,11 @@ def build(region, profile, args, dol=None):
     ET.SubElement(root, 'id', game=game, developer='01', version=str(revision))
     opts = ET.SubElement(root, 'options')
     sec = ET.SubElement(opts, 'section', name='ACCF Trainer')
-    opt = ET.SubElement(sec, 'option', name=f'Trainer v{VERSION}' + ('' if args.public else ' local-' + args.build_id), id='trainer', default='1')
+    opt = ET.SubElement(sec, 'option', name=f'Trainer v{VERSION}' + ('' if args.public else ' local-' + args.build_id), id='tr' + region_tag(region), default='1')
     choice = ET.SubElement(opt, 'choice', name='Enabled')
-    ET.SubElement(choice, 'patch', id='trainer')
-    patch = ET.SubElement(root, 'patch', id='trainer')
+    patch_id = 'tr' + region_tag(region) + args.build_id
+    ET.SubElement(choice, 'patch', id=patch_id)
+    patch = ET.SubElement(root, 'patch', id=patch_id)
     expected = bytearray(dol) if dol is not None else None
     for o,v in sorted(changes.items()):
         name = f'{o:08X}.bin'
@@ -150,7 +193,7 @@ def build(region, profile, args, dol=None):
         expected += payload
     ET.SubElement(patch, 'file', disc='main.dol', external=dirname + '/payload.bin', offset=hex(f), resize='true')
     ET.indent(root)
-    ET.ElementTree(root).write(riiv / f'ACCF_Trainer_{region}.xml', encoding='utf-8', xml_declaration=True)
+    ET.ElementTree(root).write(riiv / xml_name(region), encoding='utf-8', xml_declaration=True)
     # Keep the reconstruction assertion in the build, not args generated report.
     if dol is not None:
         rebuilt = bytearray(dol)
@@ -168,7 +211,7 @@ def build(region, profile, args, dol=None):
     return (out, result)
 
 def bundle(outputs,a):
-    suffix = 'MultiRegion' if len(outputs) == len(REGIONS) else 'MultiRegion_' + '-'.join((region for region in REGIONS if any(((out / 'riivolution' / ('accf_trainer_' + region)).is_dir() for (out, _) in outputs))))
+    suffix = 'MultiRegion' if len(outputs) == len(REGIONS) else 'MultiRegion_' + '-'.join((region for region in REGIONS if any(((out / 'riivolution' / asset_root(region)).is_dir() for (out, _) in outputs))))
     name = f'ACCF_Trainer_v{VERSION}_{suffix}' + ('' if a.public else '-local-' + a.build_id)
     d = a.output / name
     if d.exists():
