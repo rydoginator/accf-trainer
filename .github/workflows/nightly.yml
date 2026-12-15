@@ -1,0 +1,133 @@
+
+name: Nightly Release
+
+on:
+  push:
+    branches:
+      - nightly
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: accf-trainer-nightly
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    if: github.ref == 'refs/heads/nightly'
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install LLVM toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm
+
+      - name: Clean previous builds
+        run: rm -rf dist
+
+      - name: Build all regions
+        run: |
+          python build.py --all-regions --public
+
+      - name: Prepare release package
+        run: |
+          shopt -s nullglob
+          packages=(dist/*_MultiRegion.zip)
+
+          if [ "${#packages[@]}" -ne 1 ]; then
+            echo "Expected one complete multi-region ZIP."
+            exit 1
+          fi
+
+          mkdir -p release
+
+          cp "${packages[0]}" \
+            release/ACCF_Trainer_Nightly.zip
+
+      - name: Generate release notes
+        run: |
+          VERSION=$(cat VERSION)
+          SHORT_SHA=$(git rev-parse --short HEAD)
+          BUILD_DATE=$(date -u '+%Y-%m-%d %H:%M UTC')
+
+          cat > release-notes.md <<EOF
+          ## ACCF Trainer Nightly
+
+          Automatically compiled from the nightly branch.
+
+          | Build information | Value |
+          | --- | --- |
+          | Version | $VERSION |
+          | Commit | $SHORT_SHA |
+          | Build | $GITHUB_RUN_NUMBER |
+          | Date | $BUILD_DATE |
+
+          ### Latest commit
+
+          $(git log -1 --format=%s)
+
+          ### Download
+
+          ACCF_Trainer_Nightly.zip includes all supported regions.
+
+          ### Warning
+
+          This is an experimental development build.
+          Features may be incomplete or unstable.
+
+          Back up your town before installing.
+          EOF
+
+      - name: Publish nightly release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REMOTE_HEAD=$(git ls-remote origin \
+            refs/heads/nightly | cut -f1)
+
+          if [ "$REMOTE_HEAD" != "$GITHUB_SHA" ]; then
+            echo "A newer commit exists. Skipping publication."
+            exit 0
+          fi
+
+          git push origin \
+            "+${GITHUB_SHA}:refs/tags/nightly"
+
+          if gh release view nightly > /dev/null 2>&1; then
+
+            gh release upload nightly \
+              release/ACCF_Trainer_Nightly.zip \
+              --clobber
+
+            gh release edit nightly \
+              --title "ACCF Trainer Nightly" \
+              --notes-file release-notes.md \
+              --prerelease \
+              --latest=false
+
+          else
+
+            gh release create nightly \
+              release/ACCF_Trainer_Nightly.zip \
+              --title "ACCF Trainer Nightly" \
+              --notes-file release-notes.md \
+              --verify-tag \
+              --prerelease \
+              --latest=false
+
+          fi
