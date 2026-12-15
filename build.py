@@ -179,7 +179,6 @@ def build(region, profile, args, dol=None):
     choice = ET.SubElement(opt, 'choice', name='Enabled')
     patch_id = 'tr' + region_tag(region) + args.build_id
     ET.SubElement(choice, 'patch', id=patch_id)
-    ET.SubElement(opt, 'choice', name='Disabled')
     patch = ET.SubElement(root, 'patch', id=patch_id)
     expected = bytearray(dol) if dol is not None else None
     for o,v in sorted(changes.items()):
